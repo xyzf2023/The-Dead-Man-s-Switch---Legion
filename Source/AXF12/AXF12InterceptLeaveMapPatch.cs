@@ -118,13 +118,13 @@ namespace DMS_Legion.AXF12
             int remainingTicks = 0;
             foreach (var m in Find.Maps)
             {
-                var comp = m?.GetComponent<AerialRaidPrePhaseComponent>();
-                if (comp == null) continue;
-                int r = comp.GetRemainingTicks();
-                if (r > 0)
+                if (m == null) continue;
+                var comp = m.GetComponent<AerialRaidPrePhaseComponent>();
+                int r = comp?.GetRemainingTicks() ?? 0;
+                if (DMS_Legion.AerialRaid.AerialRaidCancellationUtility.HasCancelableRaid(m))
                 {
                     targetMap = m;
-                    remainingTicks = r;
+                    remainingTicks = System.Math.Max(1, r);
                     break;
                 }
             }

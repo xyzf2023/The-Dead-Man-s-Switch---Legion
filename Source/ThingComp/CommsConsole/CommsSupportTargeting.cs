@@ -122,9 +122,8 @@ namespace DMS_Legion
 
         private static void StartMapTargeting(Map targetMap, CommsAirSupportOptionDef optionDef, AerialSupportTypeDef aerialSupportType, Faction faction)
         {
-            int pointCount = AerialSupportCoordinator.GetPointCountForSupportType(aerialSupportType);
             var selector = new AerialSupportTargetSelector();
-            selector.StartSelection(null, targetMap, pointCount,
+            selector.StartSelection(null, targetMap, aerialSupportType,
                 points => OnMapSelectionComplete(points, targetMap, optionDef, faction),
                 () => { });
         }

@@ -12,6 +12,14 @@ namespace DMS_Legion.GroundSupport
 
         public static IEnumerable<string> Errors(AerialSupportTypeDef type)
         {
+            if (type.replacementSupportType != null)
+            {
+                if (type.replacementSupportType == type || type.replacementSupportType.replacementSupportType != null)
+                    yield return "replacementSupportType 必须指向无替换配置的其他支援类型。";
+                else
+                    foreach (string error in Errors(type.replacementSupportType)) yield return error;
+                yield break;
+            }
             if (type.flightPathType != "Normal" && type.flightPathType != "CustomLine" && type.flightPathType != "MultiTarget")
                 yield return "flightPathType 必须为 Normal、CustomLine 或 MultiTarget。";
             if (!Positive(type.flightSpeed)) yield return "flightSpeed 必须为有限正数。";

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using DMS_Legion.AerialRaid.AerialRaidComponents;
+using DMS_Legion.AerialRaid;
 using RimWorld;
 using RimWorld.Planet;
 using Verse;
@@ -151,10 +152,8 @@ namespace DMS_Legion.AXF12
             }
 
             Map? targetMap = e.TargetMap;
-            var prePhase = targetMap?.GetComponent<AerialRaidPrePhaseComponent>();
-            if (prePhase != null)
+            if (targetMap != null && AerialRaidCancellationUtility.TryCancel(targetMap))
             {
-                prePhase.SetExecutionCount(0);
                 Find.LetterStack.ReceiveLetter(
                     "DMSL_AXF12_InterceptSuccessLetterTitle".Translate(),
                     "DMSL_AXF12_InterceptSuccessLetterText".Translate(),
@@ -175,7 +174,7 @@ namespace DMS_Legion.AXF12
             else
             {
                 if (targetMap != null)
-                    Log.Warning("[DMS_Legion][AXF12] 拦截到点时 targetMap 上未找到 AerialRaidPrePhaseComponent，空袭可能未被取消。");
+                    Messages.Message("DMSL_AerialSupport_InterceptTooLate".Translate(), MessageTypeDefOf.NeutralEvent);
                 else
                     Log.Warning("[DMS_Legion][AXF12] 拦截到点时 targetMap 为空，无法取消空袭。");
 

@@ -171,27 +171,23 @@ namespace DMS_Legion.GroundSupport.SupportEffects
                 : DMSL_FirefoamUtility.DefaultExtinguishDamage;
             bool placeFilth = rippleProps.placeFilth;
 
-            int rCeil = Mathf.CeilToInt(toRadius + CellHitPadding);
-            for (int dx = -rCeil; dx <= rCeil; dx++)
+            foreach (IntVec3 cell in AerialSupportWaveUtility.AnnulusCandidates(center,
+                fromRadius - CellHitPadding, toRadius + CellHitPadding, mapVal.Size))
             {
-                for (int dz = -rCeil; dz <= rCeil; dz++)
-                {
-                    IntVec3 cell = center + new IntVec3(dx, 0, dz);
-                    if (!cell.InBounds(mapVal))
-                        continue;
+                if (!cell.InBounds(mapVal))
+                    continue;
 
-                    float dist = (cell - center).LengthHorizontal;
-                    if (!(fromRadius - CellHitPadding < dist && dist <= toRadius + CellHitPadding))
-                        continue;
+                float dist = (cell - center).LengthHorizontal;
+                if (!(fromRadius - CellHitPadding < dist && dist <= toRadius + CellHitPadding))
+                    continue;
 
-                    int cellIndex = mapVal.cellIndices.CellToIndex(cell);
-                    if (processedCellIndices.Contains(cellIndex))
-                        continue;
-                    processedCellIndices.Add(cellIndex);
+                int cellIndex = mapVal.cellIndices.CellToIndex(cell);
+                if (processedCellIndices.Contains(cellIndex))
+                    continue;
+                processedCellIndices.Add(cellIndex);
 
-                    DMSL_FirefoamUtility.ExtinguishFiresAtCell(cell, mapVal, extinguishDamage);
-                    DMSL_FirefoamUtility.TryPlaceFirefoamFilth(cell, mapVal, placeFilth);
-                }
+                DMSL_FirefoamUtility.ExtinguishFiresAtCell(cell, mapVal, extinguishDamage);
+                DMSL_FirefoamUtility.TryPlaceFirefoamFilth(cell, mapVal, placeFilth);
             }
         }
 

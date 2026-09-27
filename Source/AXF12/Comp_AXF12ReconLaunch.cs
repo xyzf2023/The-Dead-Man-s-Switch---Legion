@@ -811,8 +811,7 @@ namespace DMS_Legion.AXF12
         {
             foreach (var map in Find.Maps)
             {
-                var comp = map?.GetComponent<AerialRaidPrePhaseComponent>();
-                if (comp != null && comp.GetRemainingTicks() > 0)
+                if (map != null && DMS_Legion.AerialRaid.AerialRaidCancellationUtility.HasCancelableRaid(map))
                     return true;
             }
             return false;

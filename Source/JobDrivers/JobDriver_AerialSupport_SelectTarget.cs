@@ -59,7 +59,7 @@ namespace DMS_Legion
 
             selector = new AerialSupportTargetSelector();
             selector.StartSelection(pawn, context.map,
-                AerialSupportCoordinator.GetPointCountForSupportType(context.supportType),
+                context.supportType,
                 points =>
                 {
                     if (finishing) return;

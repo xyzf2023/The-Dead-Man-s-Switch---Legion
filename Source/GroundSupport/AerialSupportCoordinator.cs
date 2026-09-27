@@ -31,6 +31,7 @@ namespace DMS_Legion.GroundSupport
             public SoundDef? soundDef;
             public bool soundPlayed;
             public bool renderStarted;
+            public string? sourceTag;
 
             public void ExposeData()
             {
@@ -43,6 +44,7 @@ namespace DMS_Legion.GroundSupport
                 Scribe_Defs.Look(ref soundDef, "soundDef");
                 Scribe_Values.Look(ref soundPlayed, "soundPlayed");
                 Scribe_Values.Look(ref renderStarted, "renderStarted");
+                Scribe_Values.Look(ref sourceTag, "sourceTag");
             }
         }
 
@@ -73,10 +75,23 @@ namespace DMS_Legion.GroundSupport
             }
         }
 
+        /// <summary>仅查询还未交给地图渲染器的指定来源请求。</summary>
+        public bool HasQueuedRequests(Map map, string sourceTag) =>
+            map != null && !string.IsNullOrEmpty(sourceTag) &&
+            delayedFlights.Any(info => info.map == map && !info.renderStarted &&
+                (info.sourceTag ?? info.flight?.sourceTag) == sourceTag);
+
+        /// <summary>只撤销未入场请求；已入场飞行和已生成的效果不在此阶段撤销。</summary>
+        public int CancelQueuedRequests(Map map, string sourceTag) =>
+            map == null || string.IsNullOrEmpty(sourceTag) ? 0 :
+            delayedFlights.RemoveAll(info => info.map == map && !info.renderStarted &&
+                (info.sourceTag ?? info.flight?.sourceTag) == sourceTag);
+
         public bool StartSelectionJob(Pawn pawn, AerialSupportTypeDef type,
             RoyalTitlePermitDef? permit = null, Faction? faction = null, bool free = false)
         {
             if (pawn?.Map == null || pawn.jobs == null || type == null) return false;
+            type = type.EffectiveType;
             var jobDef = type.flightPathType == "Normal"
                 ? DMSL_JobDefOf.DMSL_AerialSupport_SelectTarget : DMSL_JobDefOf.DMSL_AerialSupport_SelectCustomLine;
             Job job = JobMaker.MakeJob(jobDef);
@@ -115,13 +130,11 @@ namespace DMS_Legion.GroundSupport
                 reason = "DMSL_AerialSupport_AreaUnavailable";
             else if (AerialSupportConfigUtility.Errors(supportType).Any())
                 reason = "DMSL_AerialSupport_InvalidConfiguration";
-            else if (supportType.flightSpeed <= 0f || float.IsNaN(supportType.flightSpeed) || float.IsInfinity(supportType.flightSpeed))
-                reason = "DMSL_AerialSupport_InvalidConfiguration";
             else if (points.Count != GetPointCountForSupportType(supportType) || points.Count == 0)
                 reason = "DMSL_AerialSupport_InvalidTargets";
-            else if (points.Any(point => !point.IsValid || !point.InBounds(map)))
+            else if (points.Any(point => !supportType.EffectiveType.AllowsTarget(point, map)))
                 reason = "DMSL_AerialSupport_InvalidTargets";
-            else if (supportType.flightPathType == "CustomLine" && points[0] == points[1])
+            else if (supportType.EffectiveType.flightPathType == "CustomLine" && points[0] == points[1])
                 reason = "DMSL_AerialSupport_LineTooShort";
             return reason.Length == 0;
         }
@@ -132,6 +145,7 @@ namespace DMS_Legion.GroundSupport
         {
             requestId = 0;
             if (!ValidateRequest(points, map, supportType, out reason)) return false;
+            supportType = supportType.EffectiveType;
             var renderer = map.GetComponent<AerialSupportRenderer>();
             if (renderer == null)
             {
@@ -147,7 +161,7 @@ namespace DMS_Legion.GroundSupport
                 flight.sourceTag = sourceTag;
                 delayedFlights.Add(new DelayedFlightInfo
                 {
-                    flight = flight, map = map, requestId = requestId,
+                    flight = flight, map = map, requestId = requestId, sourceTag = sourceTag,
                     creationTick = Find.TickManager.TicksGame,
                     renderDelayTicks = Math.Max(0, supportType.renderDelayTicks),
                     soundDelayTicks = Math.Max(0, supportType.soundDelayTicks),
@@ -202,7 +216,7 @@ namespace DMS_Legion.GroundSupport
                 return;
             }
             var selector = new AerialSupportTargetSelector();
-            selector.StartSelection(pawn, map, GetPointCountForSupportType(supportType), points =>
+            selector.StartSelection(pawn, map, supportType, points =>
             {
                 if (TryQueueSupport(points, map, supportType, out _, out var reason, pawn)) onAccepted?.Invoke(points);
                 else
@@ -216,6 +230,7 @@ namespace DMS_Legion.GroundSupport
         public static int GetPointCountForSupportType(AerialSupportTypeDef supportType)
         {
             if (supportType == null) return 1;
+            supportType = supportType.EffectiveType;
             if (supportType.flightPathType == "CustomLine") return 2;
             if (supportType.flightPathType == "MultiTarget") return supportType.selectionPointCount;
             return 1;

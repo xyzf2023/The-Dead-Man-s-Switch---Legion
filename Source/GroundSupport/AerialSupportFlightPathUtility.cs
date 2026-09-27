@@ -33,10 +33,12 @@ namespace DMS_Legion.GroundSupport
         {
             var points = new List<IntVec3>(Math.Max(0, count));
             for (int i = 0; i < count; i++)
-                points.Add(Vector3.Lerp(start.ToVector3(), end.ToVector3(),
-                    count == 1 ? 0.5f : (float)i / (count - 1)).ToIntVec3());
+                points.Add(PointOnLine(start, end, i, count));
             return points;
         }
+
+        public static IntVec3 PointOnLine(IntVec3 start, IntVec3 end, int index, int count) =>
+            Vector3.Lerp(start.ToVector3(), end.ToVector3(), count <= 1 ? 0.5f : (float)index / (count - 1)).ToIntVec3();
 
         public static IntVec3 FlightStart(IntVec3 target, Map map, AerialSupportTypeDef? type)
         {

@@ -4,7 +4,7 @@
 // 功能：需存在空袭倒计时时可用，消耗 15 好感度；将各地图空袭次数置 0 并调度遣返成功信件
 // ============================================================================
 
-using DMS_Legion.AerialRaid.AerialRaidComponents;
+using DMS_Legion.AerialRaid;
 using RimWorld;
 using Verse;
 
@@ -31,13 +31,15 @@ namespace DMS_Legion
             }
             else
             {
+                bool recalled = false;
                 bomberOpt.action = () =>
                 {
+                    recalled = SetAllAerialRaidExecutionCountToZero();
+                    if (!recalled) return;
                     Faction.OfPlayer.TryAffectGoodwillWith(faction, -BomberRecallGoodwillCostBase, false, true, null, null);
-                    SetAllAerialRaidExecutionCountToZero();
                     CommsRecallLetterScheduler.Instance?.ScheduleRecallSuccessLetter();
                 };
-                bomberOpt.linkLateBind = () => CreateRecallSuccessNode(faction, negotiator);
+                bomberOpt.linkLateBind = () => CreateRecallSuccessNode(faction, negotiator, recalled);
             }
 
             subNode.options.Add(bomberOpt);
@@ -47,27 +49,26 @@ namespace DMS_Legion
         {
             foreach (var map in Find.Maps)
             {
-                var comp = map?.GetComponent<AerialRaidPrePhaseComponent>();
-                if (comp != null && comp.GetRemainingTicks() > 0)
+                if (map != null && AerialRaidCancellationUtility.HasCancelableRaid(map))
                     return true;
             }
             return false;
         }
 
-        private static void SetAllAerialRaidExecutionCountToZero()
+        private static bool SetAllAerialRaidExecutionCountToZero()
         {
+            bool recalled = false;
             foreach (var map in Find.Maps)
-            {
-                var comp = map?.GetComponent<AerialRaidPrePhaseComponent>();
-                if (comp != null && comp.GetRemainingTicks() > 0)
-                    comp.SetExecutionCount(0);
-            }
+                if (map != null) recalled |= AerialRaidCancellationUtility.TryCancel(map);
+            return recalled;
         }
 
-        private static DiaNode CreateRecallSuccessNode(Faction faction, Pawn negotiator)
+        private static DiaNode CreateRecallSuccessNode(Faction faction, Pawn negotiator, bool recalled)
         {
             string leaderName = faction.leader?.Name?.ToStringFull ?? faction.Name;
-            DiaNode successNode = new DiaNode("DMSL_Comms_RecallSuccessDialog".Translate(leaderName));
+            DiaNode successNode = new DiaNode(recalled
+                ? "DMSL_Comms_RecallSuccessDialog".Translate(leaderName)
+                : "DMSL_Comms_NoBomberToRecall".Translate());
 
             DiaOption goBackOpt = new DiaOption("GoBack".Translate());
             goBackOpt.linkLateBind = FactionDialogMaker.ResetToRoot(faction, negotiator);

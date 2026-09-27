@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <LanguageData>
   <!-- MOD 设置界面 -->
   <DMSL_Settings_EventSection>事件设置</DMSL_Settings_EventSection>
@@ -335,4 +335,7 @@
   <DMSL_AerialSupport_Unavailable>空中支援系统暂时不可用。</DMSL_AerialSupport_Unavailable>
   <DMSL_AerialSupport_RequestChanged>支援条件或费用已发生变化，请重新发起请求。</DMSL_AerialSupport_RequestChanged>
   <DMSL_AerialSupport_PointSelected>已确认目标 {0}/{1}。</DMSL_AerialSupport_PointSelected>
+  <DMSL_AerialSupport_SelectPoint>{0}：选择目标 {1}/{2}</DMSL_AerialSupport_SelectPoint>
+  <DMSL_AerialSupport_PreviewRadius>最大影响半径：{0} 格（范围示意）</DMSL_AerialSupport_PreviewRadius>
+  <DMSL_AerialSupport_InterceptTooLate>拦截机抵达时已无可撤销的空袭，将返回出发地点。</DMSL_AerialSupport_InterceptTooLate>
 </LanguageData>

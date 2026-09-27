@@ -309,67 +309,63 @@ namespace DMS_Legion.GroundSupport.SupportEffects
             int damageAmountVal)
         {
             int cooldownTicks = props.damageCooldownTicks;
-            int rCeil = Mathf.CeilToInt(toRadius + CellHitPadding);
 
-            for (int dx = -rCeil; dx <= rCeil; dx++)
+            foreach (IntVec3 cell in AerialSupportWaveUtility.AnnulusCandidates(center,
+                fromRadius - CellHitPadding, toRadius + CellHitPadding, mapVal.Size))
             {
-                for (int dz = -rCeil; dz <= rCeil; dz++)
+                if (!cell.InBounds(mapVal)) continue;
+                float dist = (cell - center).LengthHorizontal;
+                if (!(fromRadius - CellHitPadding < dist && dist <= toRadius + CellHitPadding))
+                    continue;
+                int cellIndex = mapVal.cellIndices.CellToIndex(cell);
+                if (processedCellIndices.Contains(cellIndex))
+                    continue;
+                processedCellIndices.Add(cellIndex);
+
+                toDamageBuffer.Clear();
+                foreach (Thing thing in mapVal.thingGrid.ThingsListAt(cell))
                 {
-                    IntVec3 cell = center + new IntVec3(dx, 0, dz);
-                    if (!cell.InBounds(mapVal)) continue;
-                    float dist = (cell - center).LengthHorizontal;
-                    if (!(fromRadius - CellHitPadding < dist && dist <= toRadius + CellHitPadding))
+                    if (thing == null || thing.Destroyed)
                         continue;
-                    int cellIndex = mapVal.cellIndices.CellToIndex(cell);
-                    if (processedCellIndices.Contains(cellIndex))
+                    if (!(thing is Pawn || thing.def?.useHitPoints == true))
                         continue;
-                    processedCellIndices.Add(cellIndex);
 
-                    toDamageBuffer.Clear();
-                    foreach (Thing thing in mapVal.thingGrid.ThingsListAt(cell))
+                    int id = thing.thingIDNumber;
+                    if (thingIdToLastHitTick.TryGetValue(id, out int lastTick))
                     {
-                        if (thing == null || thing.Destroyed)
+                        if (cooldownTicks <= 0)
                             continue;
-                        if (!(thing is Pawn || thing.def?.useHitPoints == true))
+                        if ((now - lastTick) < cooldownTicks)
                             continue;
-
-                        int id = thing.thingIDNumber;
-                        if (thingIdToLastHitTick.TryGetValue(id, out int lastTick))
-                        {
-                            if (cooldownTicks <= 0)
-                                continue;
-                            if ((now - lastTick) < cooldownTicks)
-                                continue;
-                        }
-
-                        thingIdToLastHitTick[id] = now;
-                        toDamageBuffer.Add(thing);
                     }
 
-                    DamageInfo dinfo = new DamageInfo(
-                        damageDef,
-                        damageAmountVal,
-                        -1f,
-                        -1f,
-                        null,
-                        null,
-                        null,
-                        DamageInfo.SourceCategory.ThingOrUnknown,
-                        null,
-                        true,
-                        true,
-                        QualityCategory.Normal,
-                        true,
-                        false);
+                    thingIdToLastHitTick[id] = now;
+                    toDamageBuffer.Add(thing);
+                }
 
-                    for (int j = 0; j < toDamageBuffer.Count; j++)
+                DamageInfo dinfo = new DamageInfo(
+                    damageDef,
+                    damageAmountVal,
+                    -1f,
+                    -1f,
+                    null,
+                    null,
+                    null,
+                    DamageInfo.SourceCategory.ThingOrUnknown,
+                    null,
+                    true,
+                    true,
+                    QualityCategory.Normal,
+                    true,
+                    false);
+
+                for (int j = 0; j < toDamageBuffer.Count; j++)
+                {
+                    Thing thing = toDamageBuffer[j];
+                    if (thing != null && !thing.Destroyed && thing.Spawned)
                     {
-                        Thing thing = toDamageBuffer[j];
-                        if (thing != null && !thing.Destroyed && thing.Spawned)
-                        {
-                            try { thing.TakeDamage(dinfo); }
-                            catch { }
-                        }
+                        try { thing.TakeDamage(dinfo); }
+                        catch { }
                     }
                 }
             }
@@ -517,7 +513,6 @@ namespace DMS_Legion.GroundSupport.SupportEffects
                 return;
 
             float drawY = AltitudeLayer.MoteOverhead.AltitudeFor();
-            int rCeil = Mathf.CeilToInt(visualRadius);
             float baseDrawScale = props.ringDrawScale > 0f ? props.ringDrawScale : 1f;
 
             float minSc = props.ringCellMinScale;
@@ -530,76 +525,73 @@ namespace DMS_Legion.GroundSupport.SupportEffects
             int ticksGame = Find.TickManager?.TicksGame ?? 0;
             float fadeAlpha = GetFadeAlphaMultiplier();
 
-            for (int dx = -rCeil; dx <= rCeil; dx++)
+            foreach (IntVec3 cell in AerialSupportWaveUtility.AnnulusCandidates(center,
+                inner, visualRadius, mapVal.Size))
             {
-                for (int dz = -rCeil; dz <= rCeil; dz++)
+                if (!cell.InBounds(mapVal))
+                    continue;
+
+                float dist = (cell - center).LengthHorizontal;
+                if (dist < inner || dist > visualRadius)
+                    continue;
+
+                float scaleFactor = Mathf.Lerp(minSc, maxSc, StableRandom01(cell, 71001));
+                float sizeMul = ringDrawMatKind == RingDrawMatKind.FleckGraphic ? ringDrawFleckSizeAvg : 1f;
+                float finalScale = baseDrawScale * scaleFactor * sizeMul;
+
+                float alphaFactor = Mathf.Lerp(minAf, maxAf, StableRandom01(cell, 71003));
+                float brightFactor = Mathf.Lerp(minBf, maxBf, StableRandom01(cell, 71004));
+
+                float pulse = 1f;
+                if (props.ringCellSubtlePulse)
                 {
-                    IntVec3 cell = center + new IntVec3(dx, 0, dz);
-                    if (!cell.InBounds(mapVal))
-                        continue;
-
-                    float dist = (cell - center).LengthHorizontal;
-                    if (dist < inner || dist > visualRadius)
-                        continue;
-
-                    float scaleFactor = Mathf.Lerp(minSc, maxSc, StableRandom01(cell, 71001));
-                    float sizeMul = ringDrawMatKind == RingDrawMatKind.FleckGraphic ? ringDrawFleckSizeAvg : 1f;
-                    float finalScale = baseDrawScale * scaleFactor * sizeMul;
-
-                    float alphaFactor = Mathf.Lerp(minAf, maxAf, StableRandom01(cell, 71003));
-                    float brightFactor = Mathf.Lerp(minBf, maxBf, StableRandom01(cell, 71004));
-
-                    float pulse = 1f;
-                    if (props.ringCellSubtlePulse)
-                    {
-                        float phase = StableRandom01(cell, 71002) * 100f;
-                        pulse = 1f + Mathf.Sin((ticksGame + phase) * 0.15f) * pulseAmp;
-                        pulse = Mathf.Clamp(pulse, 1f - pulseAmp, 1f + pulseAmp);
-                    }
-
-                    Quaternion rot = Quaternion.identity;
-                    if (props.ringCellRandomRotation)
-                    {
-                        float ang = StableRandom01(cell, 71000) * 360f;
-                        rot = Quaternion.AngleAxis(ang, Vector3.up);
-                    }
-
-                    Vector3 drawPos = cell.ToVector3Shifted();
-                    drawPos.y = drawY;
-
-                    Matrix4x4 matrix = Matrix4x4.TRS(drawPos, rot, new Vector3(finalScale, 1f, finalScale));
-
-                    Color c;
-                    switch (ringDrawMatKind)
-                    {
-                        case RingDrawMatKind.FleckGraphic:
-                            c = ringDrawFleckGraphicColor;
-                            c.r = Mathf.Clamp01(c.r * brightFactor);
-                            c.g = Mathf.Clamp01(c.g * brightFactor);
-                            c.b = Mathf.Clamp01(c.b * brightFactor);
-                            c.a = Mathf.Clamp01(c.a * props.ringAlpha * alphaFactor * pulse);
-                            break;
-                        case RingDrawMatKind.TexturePath:
-                            c = new Color(props.ringColorR, props.ringColorG, props.ringColorB, props.ringAlpha);
-                            c.r = Mathf.Clamp01(c.r * brightFactor);
-                            c.g = Mathf.Clamp01(c.g * brightFactor);
-                            c.b = Mathf.Clamp01(c.b * brightFactor);
-                            c.a = Mathf.Clamp01(c.a * alphaFactor * pulse);
-                            break;
-                        default:
-                            c = ringDrawSharedMaterial.color;
-                            c.r = Mathf.Clamp01(c.r * brightFactor);
-                            c.g = Mathf.Clamp01(c.g * brightFactor);
-                            c.b = Mathf.Clamp01(c.b * brightFactor);
-                            c.a = Mathf.Clamp01(c.a * alphaFactor * pulse);
-                            break;
-                    }
-
-                    c.a = Mathf.Clamp01(c.a * fadeAlpha);
-
-                    ringCellMatPropertyBlock.SetColor(ShaderPropertyIDs.Color, c);
-                    Graphics.DrawMesh(MeshPool.plane10, matrix, ringDrawSharedMaterial, 0, null, 0, ringCellMatPropertyBlock);
+                    float phase = StableRandom01(cell, 71002) * 100f;
+                    pulse = 1f + Mathf.Sin((ticksGame + phase) * 0.15f) * pulseAmp;
+                    pulse = Mathf.Clamp(pulse, 1f - pulseAmp, 1f + pulseAmp);
                 }
+
+                Quaternion rot = Quaternion.identity;
+                if (props.ringCellRandomRotation)
+                {
+                    float ang = StableRandom01(cell, 71000) * 360f;
+                    rot = Quaternion.AngleAxis(ang, Vector3.up);
+                }
+
+                Vector3 drawPos = cell.ToVector3Shifted();
+                drawPos.y = drawY;
+
+                Matrix4x4 matrix = Matrix4x4.TRS(drawPos, rot, new Vector3(finalScale, 1f, finalScale));
+
+                Color c;
+                switch (ringDrawMatKind)
+                {
+                    case RingDrawMatKind.FleckGraphic:
+                        c = ringDrawFleckGraphicColor;
+                        c.r = Mathf.Clamp01(c.r * brightFactor);
+                        c.g = Mathf.Clamp01(c.g * brightFactor);
+                        c.b = Mathf.Clamp01(c.b * brightFactor);
+                        c.a = Mathf.Clamp01(c.a * props.ringAlpha * alphaFactor * pulse);
+                        break;
+                    case RingDrawMatKind.TexturePath:
+                        c = new Color(props.ringColorR, props.ringColorG, props.ringColorB, props.ringAlpha);
+                        c.r = Mathf.Clamp01(c.r * brightFactor);
+                        c.g = Mathf.Clamp01(c.g * brightFactor);
+                        c.b = Mathf.Clamp01(c.b * brightFactor);
+                        c.a = Mathf.Clamp01(c.a * alphaFactor * pulse);
+                        break;
+                    default:
+                        c = ringDrawSharedMaterial.color;
+                        c.r = Mathf.Clamp01(c.r * brightFactor);
+                        c.g = Mathf.Clamp01(c.g * brightFactor);
+                        c.b = Mathf.Clamp01(c.b * brightFactor);
+                        c.a = Mathf.Clamp01(c.a * alphaFactor * pulse);
+                        break;
+                }
+
+                c.a = Mathf.Clamp01(c.a * fadeAlpha);
+
+                ringCellMatPropertyBlock.SetColor(ShaderPropertyIDs.Color, c);
+                Graphics.DrawMesh(MeshPool.plane10, matrix, ringDrawSharedMaterial, 0, null, 0, ringCellMatPropertyBlock);
             }
         }
 
@@ -625,30 +617,26 @@ namespace DMS_Legion.GroundSupport.SupportEffects
             float outerMin = Mathf.Max(0f, visualRadius - 0.75f);
             float outerMax = visualRadius + 0.25f;
 
-            int rCeil = Mathf.CeilToInt(outerMax);
             int candidateCounter = 0;
 
-            for (int dx = -rCeil; dx <= rCeil; dx++)
+            foreach (IntVec3 cell in AerialSupportWaveUtility.AnnulusCandidates(center,
+                outerMin, outerMax, mapVal.Size))
             {
-                for (int dz = -rCeil; dz <= rCeil; dz++)
+                if (!cell.InBounds(mapVal))
+                    continue;
+
+                float dist = (cell - center).LengthHorizontal;
+                if (dist < outerMin || dist > outerMax)
+                    continue;
+
+                if ((candidateCounter++ % sampleEvery) != 0)
+                    continue;
+
+                try
                 {
-                    IntVec3 cell = center + new IntVec3(dx, 0, dz);
-                    if (!cell.InBounds(mapVal))
-                        continue;
-
-                    float dist = (cell - center).LengthHorizontal;
-                    if (dist < outerMin || dist > outerMax)
-                        continue;
-
-                    if ((candidateCounter++ % sampleEvery) != 0)
-                        continue;
-
-                    try
-                    {
-                        FleckMaker.Static(cell.ToVector3Shifted(), mapVal, cellFleck, Rand.Range(minScale, maxScale));
-                    }
-                    catch { }
+                    FleckMaker.Static(cell.ToVector3Shifted(), mapVal, cellFleck, Rand.Range(minScale, maxScale));
                 }
+                catch { }
             }
         }
 
