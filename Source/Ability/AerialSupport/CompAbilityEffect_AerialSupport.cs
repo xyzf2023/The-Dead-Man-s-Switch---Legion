@@ -43,17 +43,7 @@ namespace DMS_Legion
             if (renderer == null)
                 return;
 
-            var selectedType = renderer.GetSelectedSupportType();
-            if (selectedType == null)
-            {
-                // 没有选择支援类型，显示菜单
-                ShowAerialSupportMenu();
-            }
-            else
-            {
-                // 有选中的支援类型，开始目标选择流程
-                StartTargetSelectionProcess();
-            }
+            ShowAerialSupportMenu();
         }
 
         /// <summary>
@@ -64,7 +54,9 @@ namespace DMS_Legion
             List<FloatMenuOption> options = new List<FloatMenuOption>();
 
             // 获取所有可用的空中支援类型
-            var supportTypes = DefDatabase<AerialSupportTypeDef>.AllDefsListForReading;
+            var configured = ((CompProperties_AerialSupport)props).supportedSupportTypes;
+            var supportTypes = DefDatabase<AerialSupportTypeDef>.AllDefsListForReading
+                .Where(type => configured.Count == 0 || configured.Contains(type.defName));
 
             foreach (var supportType in supportTypes)
             {
@@ -88,72 +80,7 @@ namespace DMS_Legion
         /// </summary>
         private void SelectAerialSupportType(AerialSupportTypeDef supportType)
         {
-            // 确保空中支援组件存在
-            var renderer = AerialSupportRenderer;
-            if (renderer == null)
-            {
-                // 如果组件不存在，创建它
-                renderer = new AerialSupportRenderer(parent.pawn.Map);
-                parent.pawn.Map.components.Add(renderer);
-            }
-
-            // 设置当前选择的支援类型
-            renderer.SetSelectedSupportType(supportType);
-
-            // 播放选择音效
-            SoundDef.Named("Click").PlayOneShotOnCamera(null);
-
-            // 计算需要选点的数量
-            int pointCount = GetPointCountForSupportType(supportType);
-
-            // 显示选择确认消息
-            Messages.Message($"已选择{supportType.label}，请选择{pointCount}个目标位置。".Translate(), MessageTypeDefOf.CautionInput);
-
-            // 开始目标选择流程
-            StartTargetSelectionProcess();
-        }
-
-        /// <summary>
-        /// 开始目标选择流程
-        /// </summary>
-        private void StartTargetSelectionProcess()
-        {
-            var renderer = AerialSupportRenderer;
-            if (renderer == null) return;
-
-            var selectedType = renderer.GetSelectedSupportType();
-            if (selectedType == null) return;
-
-            // 根据飞行路径类型选择对应的Job
-            // CustomLine和MultiTarget都使用SelectCustomLine Job（因为需要多点选择和coordinator流程）
-            JobDef jobDef = (selectedType.flightPathType == "CustomLine" || selectedType.flightPathType == "MultiTarget")
-                ? DMSL_JobDefOf.DMSL_AerialSupport_SelectCustomLine
-                : DMSL_JobDefOf.DMSL_AerialSupport_SelectTarget;
-
-            // 创建目标选择的Job
-            Job job = JobMaker.MakeJob(jobDef);
-            job.playerForced = true;
-
-            // 开始Job
-            parent.pawn.jobs.TryTakeOrderedJob(job, JobTag.Misc);
-        }
-
-        /// <summary>
-        /// 根据支援类型获取选点数量
-        /// </summary>
-        private int GetPointCountForSupportType(AerialSupportTypeDef supportType)
-        {
-            switch (supportType.flightPathType)
-            {
-                case "Normal":
-                    return 1;                    // 单点打击
-                case "CustomLine":
-                    return 2;                    // 两点直线
-                case "MultiTarget":
-                    return supportType.selectionPointCount; // N点多目标
-                default:
-                    return 1;                    // 默认值
-            }
+            AerialSupportCoordinator.Instance?.StartSelectionJob(parent.pawn, supportType);
         }
 
         /// <summary>

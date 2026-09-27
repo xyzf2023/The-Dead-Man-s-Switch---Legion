@@ -54,8 +54,12 @@ namespace DMS_Legion.GroundSupport
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
             {
                 // 清理明显无效的对象（比如null引用或损坏的数据）
+                activeFlights ??= new List<AircraftFlight>();
+                activeBombingSequences ??= new List<BombingSequence>();
                 activeFlights.RemoveAll(flight => flight == null || flight.supportType == null);
                 activeBombingSequences.RemoveAll(seq => seq == null);
+                foreach (var flight in activeFlights) flight.BindOwner(this);
+                foreach (var sequence in activeBombingSequences) sequence.BindOwner(map);
             }
         }
 
@@ -65,10 +69,16 @@ namespace DMS_Legion.GroundSupport
         public override void MapComponentTick()
         {
             // 更新所有飞行效果，移除已完成的飞行
-            activeFlights.RemoveAll(flight => flight.Tick());
+            // 子飞行可在 Tick 中加入列表；本轮只推进原有实例。
+            int count = activeFlights.Count;
+            for (int i = count - 1; i >= 0; i--)
+            {
+                activeFlights[i].BindOwner(this);
+                if (activeFlights[i].Tick()) activeFlights.RemoveAt(i);
+            }
 
             // 更新所有轰炸序列
-            activeBombingSequences.RemoveAll(seq => seq.Tick());
+            activeBombingSequences.RemoveAll(seq => { seq.BindOwner(map); return seq.Tick(); });
         }
 
         /// <summary>
@@ -129,6 +139,20 @@ namespace DMS_Legion.GroundSupport
         /// <summary>
         /// 若存在皇权支援上下文，则执行消耗（Notify_Used、TryRemoveFavor）并清空上下文。在「选点完成且空中支援成功召唤」后调用。
         /// </summary>
+        internal AerialSupportSelectionContext? TakeLegacySelectionContext(Pawn pawn, int jobLoadId)
+        {
+            if (selectedSupportType == null) return null;
+            var context = new AerialSupportSelectionContext
+            {
+                caller = pawn, map = map, supportType = selectedSupportType, jobLoadId = jobLoadId,
+                permitDef = royalPermitCaller == pawn ? royalPermitDef : null,
+                faction = royalPermitCaller == pawn ? royalPermitFaction : null, free = royalPermitFree
+            };
+            selectedSupportType = null;
+            ClearRoyalPermitContext();
+            return context;
+        }
+
         public void ConsumeRoyalPermitIfSet()
         {
             if (!ModsConfig.RoyaltyActive)
@@ -157,6 +181,7 @@ namespace DMS_Legion.GroundSupport
         {
             if (flight != null)
             {
+                flight.BindOwner(this);
                 activeFlights.Add(flight);
             }
         }
@@ -174,6 +199,7 @@ namespace DMS_Legion.GroundSupport
             }
 
             // 注册Flight实例
+            flight.BindOwner(this);
             activeFlights.Add(flight);
 
             // 触发飞机出现时的状态影响效果（Spawn Effects）
@@ -922,6 +948,11 @@ namespace DMS_Legion.GroundSupport
         public AerialSupportTypeDef? supportType;
         public AerialSupportRenderer? renderer;
         public bool targetReached;
+        public int requestId;
+        public Pawn? instigator;
+        public string? sourceTag;
+
+        public void BindOwner(AerialSupportRenderer owner) => renderer = owner;
         protected bool soundPlayed;
         protected int startDrawFrame; // 开始绘制时的游戏帧数，用于计算实际经过的游戏时间
 
@@ -982,6 +1013,9 @@ namespace DMS_Legion.GroundSupport
 
             // 保存支援类型定义
             Scribe_Defs.Look(ref supportType, "supportType");
+            Scribe_Values.Look(ref requestId, "requestId", 0);
+            Scribe_References.Look(ref instigator, "instigator");
+            Scribe_Values.Look(ref sourceTag, "sourceTag");
 
             // renderer引用将在首次Tick/Draw时通过延迟初始化设置
         }
@@ -1089,23 +1123,8 @@ namespace DMS_Legion.GroundSupport
         /// </summary>
         public virtual bool Tick()
         {
-            // 延迟初始化renderer引用
-            if (renderer == null)
-            {
-                var currentMap = Find.CurrentMap;
-                if (currentMap == null)
-                {
-                    Log.Error("[DMS_Legion] 延迟初始化失败：CurrentMap为null");
-                    return true;
-                }
-
-                renderer = currentMap.GetComponent<AerialSupportRenderer>();
-                if (renderer == null)
-                {
-                    Log.Error("[DMS_Legion] 延迟初始化失败：未找到AerialSupportRenderer");
-                    return true;
-                }
-            }
+            // 所属 MapComponent 在启动/读档后绑定，绝不从当前视图猜测地图。
+            if (renderer == null || supportType == null) return true;
 
             // 超时检查（1200游戏帧 ≈ 20秒）
             if (startDrawFrame >= 0 && Time.frameCount - startDrawFrame > 1200)
@@ -1215,6 +1234,19 @@ namespace DMS_Legion.GroundSupport
             private IntVec3 targetPos;
             private Map? map;
             private int currentExplosionIndex;
+            private int effectIndex = -1;
+
+            public void BindOwner(Map owner)
+            {
+                map = owner;
+                if (props == null && supportType?.effectComps != null)
+                {
+                    if (effectIndex >= 0 && effectIndex < supportType.effectComps.Count)
+                        props = supportType.effectComps[effectIndex] as CompProperties_AerialSupportEffect_Bombing;
+                    if (props == null)
+                        props = supportType.effectComps.Find(p => p is CompProperties_AerialSupportEffect_Bombing) as CompProperties_AerialSupportEffect_Bombing;
+                }
+            }
 
             // 无参数构造函数，用于序列化系统
             public BombingSequence()
@@ -1230,6 +1262,7 @@ namespace DMS_Legion.GroundSupport
                 targetPos = target;
                 this.map = map;
                 currentExplosionIndex = 0;
+                effectIndex = type.effectComps.IndexOf(bombingProps);
             }
 
             /// <summary>
@@ -1255,7 +1288,10 @@ namespace DMS_Legion.GroundSupport
                 Scribe_Collections.Look(ref explosionPositions, "explosionPositions", LookMode.Value);
 
                 // 保存属性和类型
+                // 旧 CompProperties 不是 IExposable，原版没有真正写入 props。
+                // 新参数支持 deep-save，旧档缺失时由 BindOwner 从 Def 恢复。
                 Scribe_Deep.Look(ref props, "props");
+                Scribe_Values.Look(ref effectIndex, "effectIndex", -1);
                 Scribe_Defs.Look(ref supportType, "supportType");
 
                 // 保存位置和状态
@@ -1270,27 +1306,6 @@ namespace DMS_Legion.GroundSupport
         /// </summary>
         public bool Tick()
         {
-            // 延迟初始化：确保map引用正确设置
-            if (map == null)
-            {
-                var currentMap = Find.CurrentMap;
-                if (currentMap == null)
-                {
-                    Log.Error("[DMS_Legion] BombingSequence延迟初始化失败：CurrentMap为null");
-                    return true; // 初始化失败，结束轰炸序列
-                }
-
-                var aerialRenderer = currentMap.GetComponent<AerialSupportRenderer>();
-                if (aerialRenderer != null)
-                {
-                    map = aerialRenderer.map;
-                }
-                else
-                {
-                    Log.Error("[DMS_Legion] BombingSequence延迟初始化失败：未找到AerialSupportRenderer组件");
-                    return true; // 初始化失败，结束轰炸序列
-                }
-            }
 
             // 安全性检查：确保必要字段已初始化
             if (explosionPositions == null || props == null || map == null)
@@ -1714,23 +1729,8 @@ namespace DMS_Legion.GroundSupport
         /// </summary>
         public override bool Tick()
         {
-            // 延迟初始化renderer引用
-            if (renderer == null)
-            {
-                var currentMap = Find.CurrentMap;
-                if (currentMap == null)
-                {
-                    Log.Error("[DMS_Legion] 延迟初始化失败：CurrentMap为null");
-                    return true;
-                }
-
-                renderer = currentMap.GetComponent<AerialSupportRenderer>();
-                if (renderer == null)
-                {
-                    Log.Error("[DMS_Legion] 延迟初始化失败：未找到AerialSupportRenderer");
-                    return true;
-                }
-            }
+            // 所属 MapComponent 在启动/读档后绑定，绝不从当前视图猜测地图。
+            if (renderer == null || supportType == null) return true;
 
             // 超时检查（1200游戏帧 ≈ 20秒）
             if (startDrawFrame >= 0 && Time.frameCount - startDrawFrame > 1200)
@@ -2116,23 +2116,8 @@ namespace DMS_Legion.GroundSupport
         /// </summary>
         public override bool Tick()
         {
-            // 延迟初始化renderer引用
-            if (renderer == null)
-            {
-                var currentMap = Find.CurrentMap;
-                if (currentMap == null)
-                {
-                    Log.Error("[DMS_Legion] 延迟初始化失败：CurrentMap为null");
-                    return true;
-                }
-
-                renderer = currentMap.GetComponent<AerialSupportRenderer>();
-                if (renderer == null)
-                {
-                    Log.Error("[DMS_Legion] 延迟初始化失败：未找到AerialSupportRenderer");
-                    return true;
-                }
-            }
+            // 所属 MapComponent 在启动/读档后绑定，绝不从当前视图猜测地图。
+            if (renderer == null || supportType == null) return true;
 
             // 超时检查（1200游戏帧 ≈ 20秒）
             if (startDrawFrame >= 0 && Time.frameCount - startDrawFrame > 1200)
@@ -2173,7 +2158,8 @@ namespace DMS_Legion.GroundSupport
             // 需要计算从地图边缘到目标点的飞行路径
             IntVec3 flightStart = renderer.CalculateFlightStartPosition(currentTarget, renderer.map, supportType);
 
-            AircraftFlight newFlight = new AircraftFlight(flightStart, currentTarget, supportType, renderer);
+            AircraftFlight newFlight = new AircraftFlight(flightStart, currentTarget, supportType, renderer)
+            { requestId = requestId, instigator = instigator, sourceTag = sourceTag };
 
             // 将新飞行实例添加到渲染器的全局飞行列表中
             if (renderer != null)

@@ -85,7 +85,7 @@ namespace DMS_Legion
             Map map = mapParent.Map;
             Current.Game.CurrentMap = map;
 
-            StartMapTargeting(map, optionDef, aerialSupportType);
+            StartMapTargeting(map, optionDef, aerialSupportType, faction);
             return true;
         }
 
@@ -120,18 +120,32 @@ namespace DMS_Legion
             return true;
         }
 
-        private static void StartMapTargeting(Map targetMap, CommsAirSupportOptionDef optionDef, AerialSupportTypeDef aerialSupportType)
+        private static void StartMapTargeting(Map targetMap, CommsAirSupportOptionDef optionDef, AerialSupportTypeDef aerialSupportType, Faction faction)
         {
             int pointCount = AerialSupportCoordinator.GetPointCountForSupportType(aerialSupportType);
             var selector = new AerialSupportTargetSelector();
             selector.StartSelection(null, targetMap, pointCount,
-                points => OnMapSelectionComplete(points, targetMap, optionDef),
+                points => OnMapSelectionComplete(points, targetMap, optionDef, faction),
                 () => { });
         }
 
-        private static void OnMapSelectionComplete(List<IntVec3> points, Map targetMap, CommsAirSupportOptionDef optionDef)
+        private static void OnMapSelectionComplete(List<IntVec3> points, Map targetMap, CommsAirSupportOptionDef optionDef, Faction faction)
         {
-            CommsSupportPendingComponent.GetOrCreate(targetMap)?.Schedule(optionDef.aerialSupportDefName, points);
+            var cooldown = CommsSupportCooldownTracker.Instance;
+            if (faction.HostileTo(Faction.OfPlayer) || cooldown == null || cooldown.IsOnCooldown(optionDef))
+            {
+                Messages.Message("DMSL_AerialSupport_RequestChanged".Translate(), MessageTypeDefOf.RejectInput);
+                return;
+            }
+            var pending = CommsSupportPendingComponent.GetOrCreate(targetMap);
+            if (pending == null) return;
+            if (!pending.TrySchedule(optionDef.aerialSupportDefName, points, out var reason))
+            {
+                Messages.Message(reason.Translate(), MessageTypeDefOf.RejectInput);
+                return;
+            }
+            Faction.OfPlayer.TryAffectGoodwillWith(faction, -optionDef.goodwillCostBase, false, true, null, null);
+            cooldown.RecordUse(optionDef);
         }
     }
 }

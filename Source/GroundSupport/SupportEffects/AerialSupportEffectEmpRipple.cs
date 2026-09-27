@@ -10,7 +10,7 @@ namespace DMS_Legion.GroundSupport.SupportEffects
     /// 空中支援效果：EMP 波纹扩散（EmpRipple）
     /// 以中心格为起点生成向外扩散的近似圆形 EMP 环带，对机械体/炮台/用电建筑施加眩晕或临时停摆。
     /// </summary>
-    public class CompProperties_AerialSupportEffect_EmpRipple : CompProperties
+    public class CompProperties_AerialSupportEffect_EmpRipple : CompProperties, IExposable
     {
         /// <summary>最大扩散半径（格）</summary>
         public float maxRadius = 15f;
@@ -64,6 +64,44 @@ namespace DMS_Legion.GroundSupport.SupportEffects
         public float ringCellMaxBrightnessFactor = 1.15f;
         public bool ringCellSubtlePulse = true;
         public float ringCellPulseAmplitude = 0.12f;
+
+        public void ExposeData()
+        {
+            Scribe_Values.Look(ref maxRadius, "maxRadius", 15f);
+            Scribe_Values.Look(ref ringThicknessCells, "ringThicknessCells", 3);
+            Scribe_Values.Look(ref expandSpeedCellsPerTick, "expandSpeedCellsPerTick", 0.5f);
+            Scribe_Values.Look(ref disableTicks, "disableTicks", 1800);
+            Scribe_Values.Look(ref disablePowerBuildings, "disablePowerBuildings", false);
+            Scribe_Values.Look(ref effectCooldownTicks, "effectCooldownTicks", 0);
+            Scribe_Values.Look(ref damageConsciousnessPart, "damageConsciousnessPart", false);
+            Scribe_Values.Look(ref consciousnessPartDamageAmount, "consciousnessPartDamageAmount", 1000);
+            Scribe_Values.Look(ref mechanoidStunDelayTicks, "mechanoidStunDelayTicks", 10);
+            Scribe_Values.Look(ref drawDirectRing, "drawDirectRing", true);
+            Scribe_Values.Look(ref ringFadeOutTicks, "ringFadeOutTicks", 18);
+            Scribe_Values.Look(ref ringAlpha, "ringAlpha", 0.55f);
+            Scribe_Values.Look(ref ringDrawScale, "ringDrawScale", 1f);
+            Scribe_Values.Look(ref ringColorR, "ringColorR", 0.65f);
+            Scribe_Values.Look(ref ringColorG, "ringColorG", 0.85f);
+            Scribe_Values.Look(ref ringColorB, "ringColorB", 1f);
+            Scribe_Values.Look(ref ringTexturePath, "ringTexturePath", "");
+            Scribe_Values.Look(ref ringFleckDefName, "ringFleckDefName", "");
+            Scribe_Values.Look(ref useFleckMaterialForDirectRing, "useFleckMaterialForDirectRing", true);
+            Scribe_Values.Look(ref drawDecorativeFlecks, "drawDecorativeFlecks", true);
+            Scribe_Values.Look(ref decorativeFleckDefName, "decorativeFleckDefName", "");
+            Scribe_Values.Look(ref decorativeFleckIntervalTicks, "decorativeFleckIntervalTicks", 6);
+            Scribe_Values.Look(ref decorativeFleckSampleEveryCells, "decorativeFleckSampleEveryCells", 32);
+            Scribe_Values.Look(ref decorativeFleckMinScale, "decorativeFleckMinScale", 0.35f);
+            Scribe_Values.Look(ref decorativeFleckMaxScale, "decorativeFleckMaxScale", 0.65f);
+            Scribe_Values.Look(ref ringCellRandomRotation, "ringCellRandomRotation", true);
+            Scribe_Values.Look(ref ringCellMinScale, "ringCellMinScale", 0.75f);
+            Scribe_Values.Look(ref ringCellMaxScale, "ringCellMaxScale", 1.15f);
+            Scribe_Values.Look(ref ringCellMinAlphaFactor, "ringCellMinAlphaFactor", 0.65f);
+            Scribe_Values.Look(ref ringCellMaxAlphaFactor, "ringCellMaxAlphaFactor", 1f);
+            Scribe_Values.Look(ref ringCellMinBrightnessFactor, "ringCellMinBrightnessFactor", 0.85f);
+            Scribe_Values.Look(ref ringCellMaxBrightnessFactor, "ringCellMaxBrightnessFactor", 1.15f);
+            Scribe_Values.Look(ref ringCellSubtlePulse, "ringCellSubtlePulse", true);
+            Scribe_Values.Look(ref ringCellPulseAmplitude, "ringCellPulseAmplitude", 0.12f);
+        }
 
         public CompProperties_AerialSupportEffect_EmpRipple()
         {
@@ -326,7 +364,7 @@ namespace DMS_Legion.GroundSupport.SupportEffects
             if (Scribe.mode == LoadSaveMode.Saving && processedCellIndices != null)
                 processedCellIndicesList = new List<int>(processedCellIndices);
             Scribe_Collections.Look(ref processedCellIndicesList, "processedCellIndices", LookMode.Value);
-            if (Scribe.mode == LoadSaveMode.PostLoadInit)
+            if (Scribe.mode == LoadSaveMode.LoadingVars)
                 processedCellIndices = processedCellIndicesList != null
                     ? new HashSet<int>(processedCellIndicesList)
                     : new HashSet<int>();
@@ -339,7 +377,7 @@ namespace DMS_Legion.GroundSupport.SupportEffects
             }
             Scribe_Collections.Look(ref keysList, "thingIdToLastHitTickKeys", LookMode.Value);
             Scribe_Collections.Look(ref valuesList, "thingIdToLastHitTickValues", LookMode.Value);
-            if (Scribe.mode == LoadSaveMode.PostLoadInit && keysList != null && valuesList != null)
+            if (Scribe.mode == LoadSaveMode.LoadingVars && keysList != null && valuesList != null)
             {
                 thingIdToLastHitTick = new Dictionary<int, int>();
                 int n = Math.Min(keysList.Count, valuesList.Count);
@@ -761,7 +799,7 @@ namespace DMS_Legion.GroundSupport.SupportEffects
         {
             if (map == null)
             {
-                map = Find.CurrentMap;
+                map = controller.map;
                 if (map == null) return true;
             }
             if (props == null) return true;
