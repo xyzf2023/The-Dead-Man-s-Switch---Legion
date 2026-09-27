@@ -10,6 +10,12 @@ namespace DMS_Legion.GroundSupport
     /// </summary>
     public class AerialSupportTypeDef : Def
     {
+        public override IEnumerable<string> ConfigErrors()
+        {
+            foreach (var error in base.ConfigErrors()) yield return error;
+            foreach (var error in AerialSupportConfigUtility.Errors(this)) yield return error;
+        }
+
         /// <summary>
         /// 图标路径
         /// </summary>

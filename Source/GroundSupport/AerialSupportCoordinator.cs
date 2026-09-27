@@ -113,7 +113,7 @@ namespace DMS_Legion.GroundSupport
                 reason = "DMSL_AerialSupport_InvalidRequest";
             else if (map.generatorDef?.isUnderground == true)
                 reason = "DMSL_AerialSupport_AreaUnavailable";
-            else if (supportType.flightPathType != "Normal" && supportType.flightPathType != "CustomLine" && supportType.flightPathType != "MultiTarget")
+            else if (AerialSupportConfigUtility.Errors(supportType).Any())
                 reason = "DMSL_AerialSupport_InvalidConfiguration";
             else if (supportType.flightSpeed <= 0f || float.IsNaN(supportType.flightSpeed) || float.IsInfinity(supportType.flightSpeed))
                 reason = "DMSL_AerialSupport_InvalidConfiguration";
@@ -235,44 +235,7 @@ namespace DMS_Legion.GroundSupport
 
         private IntVec3 CalculateFlightStartPosition(IntVec3 target, Map map, AerialSupportTypeDef? supportType)
         {
-            if (map == null)
-            {
-                Log.Error("[DMS_Legion] 无法计算飞行起点：map为null");
-                return target;
-            }
-
-            if (supportType == null)
-            {
-                Log.Error("[DMS_Legion] 无法计算飞行起点：supportType为null");
-                return target;
-            }
-
-            IntVec3 startPos;
-
-            // 根据配置的方向选择起点
-            if (!string.IsNullOrEmpty(supportType.startDirection) &&
-                supportType.startDirection != "Random")
-            {
-                startPos = GetEdgeCellByDirection(map, supportType.startDirection, target, supportType);
-            }
-            else
-            {
-                // 随机选择边缘点
-                startPos = CellFinder.RandomEdgeCell(map);
-            }
-
-            // 确保起点和目标点不同
-            if (startPos == target)
-            {
-                // 如果选到的点和目标点相同，稍微偏移一下
-                startPos = new IntVec3(
-                    Mathf.Clamp(startPos.x + 1, 0, map.Size.x - 1),
-                    0,
-                    startPos.z
-                );
-            }
-
-            return startPos;
+            return AerialSupportFlightPathUtility.FlightStart(target, map, supportType);
         }
 
         /// <summary>
@@ -280,92 +243,7 @@ namespace DMS_Legion.GroundSupport
         /// </summary>
         private IntVec3 GetEdgeCellByDirection(Map map, string? direction, IntVec3 target, AerialSupportTypeDef supportType)
         {
-            if (string.IsNullOrEmpty(direction))
-            {
-                return CellFinder.RandomEdgeCell(map);
-            }
-
-            // 此时direction一定不为null，使用非空断言
-            string directionLower = direction!.ToLower();
-            IntVec3 mapSize = map.Size;
-            int margin = 5; // 边缘距离，避免太靠近角落
-
-            switch (directionLower)
-            {
-                case "north":
-                    // 从北边（z最大）进入；preferNorthEntry 为 true 时起点 X 与选点相同，呈垂直路线
-                    int northX = supportType.preferNorthEntry
-                        ? Mathf.Clamp(target.x, margin, mapSize.x - margin)
-                        : Rand.Range(margin, mapSize.x - margin);
-                    return new IntVec3(northX, 0, mapSize.z - 1);
-
-                case "south":
-                    // 从南边（z最小）进入；preferNorthEntry 为 true 时起点 X 与选点相同，呈垂直路线
-                    int southX = supportType.preferNorthEntry
-                        ? Mathf.Clamp(target.x, margin, mapSize.x - margin)
-                        : Rand.Range(margin, mapSize.x - margin);
-                    return new IntVec3(southX, 0, 0);
-
-                case "east":
-                    // 从东边（x最大）进入
-                    if (supportType.preferNorthEntry)
-                    {
-                        // 优先选择目标点北边的位置（z坐标 > target.z）
-                        int minZ = Mathf.Max(margin, target.z + 1);
-                        int maxZ = mapSize.z - margin;
-                        if (minZ >= maxZ)
-                        {
-                            // 如果目标点太靠北，使用全范围
-                            minZ = margin;
-                        }
-                        return new IntVec3(
-                            mapSize.x - 1,
-                            0,
-                            Rand.Range(minZ, maxZ)
-                        );
-                    }
-                    else
-                    {
-                        // 正常随机选择
-                        return new IntVec3(
-                            mapSize.x - 1,
-                            0,
-                            Rand.Range(margin, mapSize.z - margin)
-                        );
-                    }
-
-                case "west":
-                    // 从西边（x最小）进入
-                    if (supportType.preferNorthEntry)
-                    {
-                        // 优先选择目标点北边的位置（z坐标 > target.z）
-                        int minZ = Mathf.Max(margin, target.z + 1);
-                        int maxZ = mapSize.z - margin;
-                        if (minZ >= maxZ)
-                        {
-                            // 如果目标点太靠北，使用全范围
-                            minZ = margin;
-                        }
-                        return new IntVec3(
-                            0,
-                            0,
-                            Rand.Range(minZ, maxZ)
-                        );
-                    }
-                    else
-                    {
-                        // 正常随机选择
-                        return new IntVec3(
-                            0,
-                            0,
-                            Rand.Range(margin, mapSize.z - margin)
-                        );
-                    }
-
-                default:
-                    Log.Warning($"[DMS_Legion] 未知的起始方向: {direction}，使用随机边缘");
-                    return CellFinder.RandomEdgeCell(map);
-            }
+            return AerialSupportFlightPathUtility.FlightStart(target, map, supportType);
         }
 
         /// <summary>
@@ -373,107 +251,7 @@ namespace DMS_Legion.GroundSupport
         /// </summary>
         private (IntVec3 start, IntVec3 end) CalculateLineBoundaryIntersections(IntVec3 point1, IntVec3 point2, Map map)
         {
-            if (map == null)
-            {
-                Log.Error("[DMS_Legion] 无法获取当前地图，无法计算边界交点");
-                return (point1, point2);
-            }
-
-            IntVec3 mapSize = new IntVec3(map.Size.x, 0, map.Size.z);
-
-            // 计算线段的方向向量
-            Vector3 direction = (point2 - point1).ToVector3().normalized;
-
-            // 地图边界：左下角(0,0)，右上角(mapSize.x, mapSize.z)
-            float minX = 0, maxX = mapSize.x - 1;
-            float minZ = 0, maxZ = mapSize.z - 1;
-
-            Vector3 start = point1.ToVector3();
-            Vector3 end = point2.ToVector3();
-
-            List<Vector3> intersections = new List<Vector3>();
-
-            // 计算与四条边的交点
-            // 左边 (x = minX)
-            if (Mathf.Abs(direction.x) > 0.001f)
-            {
-                float t = (minX - start.x) / direction.x;
-                Vector3 intersection = start + direction * t;
-                if (intersection.z >= minZ && intersection.z <= maxZ)
-                    intersections.Add(intersection);
-            }
-
-            // 右边 (x = maxX)
-            if (Mathf.Abs(direction.x) > 0.001f)
-            {
-                float t = (maxX - start.x) / direction.x;
-                Vector3 intersection = start + direction * t;
-                if (intersection.z >= minZ && intersection.z <= maxZ)
-                    intersections.Add(intersection);
-            }
-
-            // 下边 (z = minZ)
-            if (Mathf.Abs(direction.z) > 0.001f)
-            {
-                float t = (minZ - start.z) / direction.z;
-                Vector3 intersection = start + direction * t;
-                if (intersection.x >= minX && intersection.x <= maxX)
-                    intersections.Add(intersection);
-            }
-
-            // 上边 (z = maxZ)
-            if (Mathf.Abs(direction.z) > 0.001f)
-            {
-                float t = (maxZ - start.z) / direction.z;
-                Vector3 intersection = start + direction * t;
-                if (intersection.x >= minX && intersection.x <= maxX)
-                    intersections.Add(intersection);
-            }
-
-            // 应该找到2个交点（线段延长线与地图边界）
-            if (intersections.Count >= 2)
-            {
-                // 根据用户选择的线段方向确定飞机飞行方向
-                // 如果用户选择从point1到point2，飞机应该沿着这个方向飞行
-
-                // 计算用户线段的方向
-                Vector3 userDirection = (point2 - point1).ToVector3().normalized;
-
-                // 计算两个交点中哪个更接近point1（用户起点）
-                Vector3 point1Vec = point1.ToVector3();
-                intersections.Sort((a, b) => Vector3.Distance(a, point1Vec).CompareTo(Vector3.Distance(b, point1Vec)));
-
-                Vector3 closerPoint = intersections[0];  // 更接近用户起点的交点
-                Vector3 fartherPoint = intersections[1]; // 更远离用户起点的交点
-
-                // 计算从每个交点到用户终点的向量
-                Vector3 toPoint2FromCloser = (point2 - closerPoint.ToIntVec3()).ToVector3();
-                Vector3 toPoint2FromFarther = (point2 - fartherPoint.ToIntVec3()).ToVector3();
-
-                // 根据用户方向，选择合适的起点和终点
-                // 如果从fartherPoint到point2的方向更接近用户方向，那么从fartherPoint出发
-                float dotCloser = Vector3.Dot(toPoint2FromCloser.normalized, userDirection);
-                float dotFarther = Vector3.Dot(toPoint2FromFarther.normalized, userDirection);
-
-                if (dotFarther > dotCloser)
-                {
-                    // 从远离的交点飞向接近的交点
-                    return (fartherPoint.ToIntVec3(), closerPoint.ToIntVec3());
-                }
-                else
-                {
-                    // 从接近的交点飞向远离的交点
-                    return (closerPoint.ToIntVec3(), fartherPoint.ToIntVec3());
-                }
-            }
-            else
-            {
-                // 如果计算失败，使用随机边缘点
-                Log.Warning("[DMS_Legion] 无法计算边界交点，使用随机边缘点");
-                IntVec3 randomStart = CellFinder.RandomEdgeCell(map);
-                IntVec3 randomEnd = CellFinder.RandomEdgeCell(map);
-                return (randomStart, randomEnd);
-            }
+            return AerialSupportFlightPathUtility.LineBoundary(point1, point2, map.Size);
         }
 
         /// <summary>
@@ -481,26 +259,8 @@ namespace DMS_Legion.GroundSupport
         /// </summary>
         private List<IntVec3> CalculateEffectPointsOnUserLine(IntVec3 userStart, IntVec3 userEnd, AerialSupportTypeDef supportType, Map map)
         {
-            List<IntVec3> effectPoints = new List<IntVec3>();
-
-            // 根据组件配置决定效果点数量
-            var bombingProps = CompAerialSupportEffect_CustomLineBombing.GetBombingProps(supportType);
-            int numPoints = bombingProps?.explosionCount ?? 5;
-
-            // 在用户线段上均匀分布效果点
-            for (int i = 0; i < numPoints; i++)
-            {
-                float t = (float)i / (numPoints - 1); // 包括起点和终点
-                IntVec3 effectPoint = userStart + ((userEnd - userStart).ToVector3() * t).ToIntVec3();
-
-                // 确保在地图范围内（使用CurrentMap作为近似）
-                if (map != null && effectPoint.InBounds(map))
-                {
-                    effectPoints.Add(effectPoint);
-                }
-            }
-
-            return effectPoints;
+            return AerialSupportFlightPathUtility.PointsOnLine(userStart, userEnd,
+                CompAerialSupportEffect_CustomLineBombing.GetBombingProps(supportType)?.explosionCount ?? 5);
         }
 
 
