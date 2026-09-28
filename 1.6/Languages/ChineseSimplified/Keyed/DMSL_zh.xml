@@ -338,4 +338,8 @@
   <DMSL_AerialSupport_SelectPoint>{0}：选择目标 {1}/{2}</DMSL_AerialSupport_SelectPoint>
   <DMSL_AerialSupport_PreviewRadius>最大影响半径：{0} 格（范围示意）</DMSL_AerialSupport_PreviewRadius>
   <DMSL_AerialSupport_InterceptTooLate>拦截机抵达时已无可撤销的空袭，将返回出发地点。</DMSL_AerialSupport_InterceptTooLate>
+  <DMSL_AXF12_LandingDelayed>AXF-12 暂时无法安全降落，，将自动重试。连续 {0} 次失败后，将尝试在出发地附近组成远行队。你也可以在此之前清理返航地图上的着陆空地。</DMSL_AXF12_LandingDelayed>
+  <DMSL_AXF12_CaravanFallbackTitle>AXF-12 已转为远行队</DMSL_AXF12_CaravanFallbackTitle>
+  <DMSL_AXF12_CaravanFallbackText>AXF-12 多次尝试安全降落未果，已携同乘员与全部货物在世界地图组成远行队，并停留原地等待指令。</DMSL_AXF12_CaravanFallbackText>
+  <DMSL_AXF12_CaravanFallbackDelayed>AXF-12 的远行队交接未完成，将继续重试。无可组队乘员或合法世界格时，请在殖民地清理可用的着陆空地。</DMSL_AXF12_CaravanFallbackDelayed>
 </LanguageData>
