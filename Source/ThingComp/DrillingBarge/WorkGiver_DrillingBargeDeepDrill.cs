@@ -12,6 +12,9 @@ namespace DMS_Legion
 
         public override PathEndMode PathEndMode => PathEndMode.OnCell;
 
+        // HasJobOnCell 对所有入口统一检查可达性，原版调度器无需再检查一次。
+        public override bool AllowUnreachable => true;
+
         public override Danger MaxPathDanger(Pawn pawn) => Danger.Deadly;
 
         public override bool ShouldSkip(Pawn pawn, bool forced = false)
@@ -23,65 +26,45 @@ namespace DMS_Legion
             Map? map = pawn.Map;
             if (map == null || map.Biome == null || !map.Biome.hasBedrock)
                 return true;
-            // 无矿时 O(1) 跳过，避免 PotentialWorkCellsGlobal(pawn).Any() 触发全图扫描
-            if (!DeepResourceGridTrackerComponent.HasAnyDeepResource(map))
-                return true;
-            return !PotentialWorkCellsGlobal(pawn).Any();
+            // 仅做地图级快速判断；有无可用目标由正式派工扫描决定，避免提前枚举一次。
+            return !DeepResourceGridTrackerComponent.HasAnyDeepResource(map);
         }
 
         public override IEnumerable<IntVec3> PotentialWorkCellsGlobal(Pawn pawn)
         {
-            if (pawn == null || pawn.Map == null || pawn.def?.defName != DrillingBargeRaceDefName)
-                yield break;
+            if (pawn == null || pawn.Map == null || pawn.def?.defName != DrillingBargeRaceDefName
+                || DMSL_ModSettings.settings?.enableDrillingBargeDeepDrill != true)
+                return Enumerable.Empty<IntVec3>();
 
             Map map = pawn.Map;
             if (DMSL_ModSettings.settings?.enableDrillingBargeExperimentalWorkLogic == true)
             {
                 var cacheComp = DrillingBargeValidDrillCellsCacheComponent.GetOrCreate(map);
                 IReadOnlyList<IntVec3>? cached = cacheComp?.GetCachedCells();
-                if (cached != null && cached.Count > 0)
-                {
-                    for (int i = 0; i < cached.Count; i++)
-                    {
-                        IntVec3 cell = cached[i];
-                        if (!cell.InAllowedArea(pawn))
-                            continue;
-                        if (pawn.CanReach(cell, PathEndMode.OnCell, MaxPathDanger(pawn))
-                            && !cell.IsForbidden(pawn)
-                            && CellHasValuableDeepResource(cell, map, pawn)
-                            && pawn.CanReserve(cell, 1, -1, null, false))
-                            yield return cell;
-                    }
-                }
-                yield break;
+                if (cached != null)
+                    return cached;
+                return Enumerable.Empty<IntVec3>();
             }
 
-            // 未开启实验性逻辑：使用原来的直接全图遍历
-            foreach (IntVec3 cell in GetValidDrillCells(map))
-            {
-                if (!cell.InAllowedArea(pawn))
-                    continue;
-                if (pawn.CanReach(cell, PathEndMode.OnCell, MaxPathDanger(pawn))
-                    && !cell.IsForbidden(pawn)
-                    && CellHasValuableDeepResource(cell, map, pawn)
-                    && pawn.CanReserve(cell, 1, -1, null, false))
-                    yield return cell;
-            }
+            // 只提供坐标，让原版先比较距离，再通过 HasJobOnCell 校验可能更近的目标。
+            return GetPotentialDrillCells(map);
         }
 
         public override bool HasJobOnCell(Pawn pawn, IntVec3 c, bool forced = false)
         {
             if (pawn == null || pawn.def?.defName != DrillingBargeRaceDefName)
                 return false;
-            if (pawn.Map == null || c.IsForbidden(pawn))
+            Map? map = pawn.Map;
+            if (DMSL_ModSettings.settings?.enableDrillingBargeDeepDrill != true
+                || map == null || !CanDrillAt(c, map) || c.IsForbidden(pawn))
                 return false;
             if (!c.InAllowedArea(pawn))
                 return false;
-            if (!pawn.CanReach(c, PathEndMode.OnCell, MaxPathDanger(pawn)))
+            if (!CellHasValuableDeepResource(c, map, pawn))
                 return false;
             if (!pawn.CanReserve(c, 1, -1, null, forced))
                 return false;
-            return CellHasValuableDeepResource(c, pawn.Map, pawn);
+            return pawn.CanReach(c, PathEndMode.OnCell, MaxPathDanger(pawn));
         }
 
         public override Job JobOnCell(Pawn pawn, IntVec3 cell, bool forced = false)
@@ -95,7 +78,7 @@ namespace DMS_Legion
         }
 
         /// <summary>
-        /// 该格或周围 21 格在 deepResourceGrid 中是否有矿（地质扫描仪扫出的矿点）；不含仅基岩石头的情况。
+        /// 包含中心的 21 格内是否有深矿；不计算基岩产物，也不应用驳机排除名单。
         /// </summary>
         public static bool CellHasValuableDeepResource(IntVec3 center, Map map)
         {
@@ -103,38 +86,64 @@ namespace DMS_Legion
         }
 
         /// <summary>
-        /// 该格或周围 21 格在 deepResourceGrid 中是否有可开采深矿；可选按驳机 XML 排除名单过滤矿物。
+        /// 包含中心的 21 格内是否有可开采深矿；对驳机应用 XML 排除名单。
         /// </summary>
         public static bool CellHasValuableDeepResource(IntVec3 center, Map map, Pawn? pawn)
         {
-            if (map == null || !center.InBounds(map))
-                return false;
-            bool hasResource = DeepDrillUtility.GetNextResource(center, map, out ThingDef resourceDef, out _, out _);
-            if (!hasResource || resourceDef == null)
-                return false;
-            if (pawn?.def?.defName == DrillingBargeRaceDefName
-                && CompDrillingBargeDeepResourceOverlay.IsExcludedDeepResource(resourceDef))
-                return false;
-            return true;
+            return TryGetDeepResource(center, map, out _, out _, out _,
+                applyExclusions: pawn?.def?.defName == DrillingBargeRaceDefName);
         }
 
-        private static IEnumerable<IntVec3> GetValidDrillCells(Map map)
+        /// <summary>
+        /// 按原版 21 格顺序读取实际深矿，不调用 GetNextResource 的基岩回退。
+        /// 保留原有排除语义：第一个深矿被排除时，本次查询失败，不继续选择后面的矿物。
+        /// </summary>
+        public static bool TryGetDeepResource(IntVec3 center, Map map, out ThingDef resourceDef,
+            out int countPresent, out IntVec3 resourceCell, bool applyExclusions = true)
         {
-            if (map == null || !map.Biome.hasBedrock)
-                yield break;
+            resourceDef = null!;
+            countPresent = 0;
+            resourceCell = IntVec3.Invalid;
+            if (map?.deepResourceGrid == null || !center.InBounds(map))
+                return false;
 
-            TerrainAffordanceDef? affordance = ThingDefOf.DeepDrill?.terrainAffordanceNeeded;
-            for (int i = 0; i < map.cellIndices.NumGridCells; i++)
+            for (int i = 0; i < DeepDrillUtility.NumCellsToScan; i++)
             {
-                IntVec3 c = map.cellIndices.IndexToCell(i);
-                if (!c.InBounds(map) || !c.Walkable(map))
+                IntVec3 c = center + GenRadial.RadialPattern[i];
+                if (!c.InBounds(map))
                     continue;
-                if (affordance != null && !c.GetAffordances(map).Contains(affordance))
+                int count = map.deepResourceGrid.CountAt(c);
+                if (count <= 0)
                     continue;
-                if (!CellHasValuableDeepResource(c, map))
+                ThingDef? def = map.deepResourceGrid.ThingDefAt(c);
+                if (def == null)
                     continue;
-                yield return c;
+                if (applyExclusions && CompDrillingBargeDeepResourceOverlay.IsExcludedDeepResource(def))
+                    return false;
+
+                resourceDef = def;
+                countPresent = count;
+                resourceCell = c;
+                return true;
             }
+            return false;
+        }
+
+        /// <summary>检查钻井站位的边界、通行和地形承载条件，使用缓存时也必须复核。</summary>
+        internal static bool CanDrillAt(IntVec3 cell, Map map)
+        {
+            if (map?.Biome == null || !map.Biome.hasBedrock || !cell.InBounds(map) || !cell.Walkable(map))
+                return false;
+            TerrainAffordanceDef? affordance = ThingDefOf.DeepDrill?.terrainAffordanceNeeded;
+            return affordance == null || cell.GetAffordances(map).Contains(affordance);
+        }
+
+        private static IEnumerable<IntVec3> GetPotentialDrillCells(Map map)
+        {
+            if (map?.Biome == null || !map.Biome.hasBedrock)
+                yield break;
+            for (int i = 0; i < map.cellIndices.NumGridCells; i++)
+                yield return map.cellIndices.IndexToCell(i);
         }
     }
 }

@@ -29,8 +29,9 @@ namespace DMS_Legion
             Toil work = ToilMaker.MakeToil("DrillingBargeDeepDrill_Work");
             work.initAction = () =>
             {
-                // 目标格已被采空（缓存未更新或他人开采）时直接结束本格，不进行开采动画
-                if (!WorkGiver_DrillingBargeDeepDrill.CellHasValuableDeepResource(CenterCell, Map, pawn))
+                // 抵达时复核站位及深矿，处理旧缓存、地形变化和他人已采空的情况。
+                if (!WorkGiver_DrillingBargeDeepDrill.CanDrillAt(CenterCell, Map)
+                    || !WorkGiver_DrillingBargeDeepDrill.CellHasValuableDeepResource(CenterCell, Map, pawn))
                     pawn.jobs.curDriver.ReadyForNextToil();
             };
             work.tickIntervalAction = delegate (int delta)
@@ -48,7 +49,7 @@ namespace DMS_Legion
                     _portionYieldPct = 0f;
                 }
 
-                // 采完当前格（本格及 21 格无矿）时进入收尾，不再用 FailOn 同帧寻下一格，减轻卡顿
+                // 包含中心的 21 格内无可采深矿时进入收尾，把下次派工推迟到后续 tick。
                 if (!WorkGiver_DrillingBargeDeepDrill.CellHasValuableDeepResource(CenterCell, Map, actor))
                     actor.jobs.curDriver.ReadyForNextToil();
             };
@@ -71,15 +72,15 @@ namespace DMS_Legion
         private void TryProducePortion(Pawn driller, float yieldPct)
         {
             Map map = driller.Map;
-            bool nextResource = DeepDrillUtility.GetNextResource(CenterCell, map, out ThingDef resDef, out int countPresent, out IntVec3 cell);
-            if (resDef == null)
-                return;
-            if (CompDrillingBargeDeepResourceOverlay.IsExcludedDeepResource(resDef))
+            // 与选点共用纯深矿查询；资源已耗尽时直接返回，绝不回退产出基岩石块。
+            if (!WorkGiver_DrillingBargeDeepDrill.TryGetDeepResource(CenterCell, map,
+                out ThingDef resDef, out int countPresent, out IntVec3 cell))
                 return;
 
             int num = Mathf.Min(countPresent, resDef.deepCountPerPortion);
-            if (nextResource)
-                map.deepResourceGrid.SetAt(cell, resDef, countPresent - num);
+            if (num <= 0)
+                return;
+            map.deepResourceGrid.SetAt(cell, resDef, countPresent - num);
 
             int stackCount = Mathf.Max(1, GenMath.RoundRandom(num * yieldPct));
             Thing thing = ThingMaker.MakeThing(resDef);
