@@ -15,7 +15,7 @@
   <DMSL_Weapon_AutomatroidAssaultRifle.label>机兵突击步枪（下挂榴弹）</DMSL_Weapon_AutomatroidAssaultRifle.label>
   <DMSL_Weapon_AutomatroidAssaultRifle.description>一种增加了下挂榴弹发射器的机兵突击步枪。</DMSL_Weapon_AutomatroidAssaultRifle.description>
   <DMSL_Weapon_Lance.label>骑士长枪</DMSL_Weapon_Lance.label>
-  <DMSL_Weapon_Lance.description>一款专为斥候设计的骑兵长枪，伤害会随着移动速度增加。\n\n&lt;i&gt;“当移速达到一定阈值后，骑枪会变得势不可挡。”&lt;/i&gt;</DMSL_Weapon_Lance.description>
+  <DMSL_Weapon_Lance.description>一款专为斥候设计的骑兵长枪。面板移速超过10格/秒后，每提高1格/秒，长枪的伤害倍率增加0.5。\n\n移速达到40格/秒时，命中的伤害会直接削减目标意识部位的生命值，绕过护甲和受伤减免，溢出伤害不会扩散到其他部位。没有意识部位的目标仍受到普通伤害。攻击仍需通过命中、闪避及适用的招架判定。\n\n&lt;i&gt;“当移速达到一定阈值后，骑枪会变得势不可挡。”&lt;/i&gt;</DMSL_Weapon_Lance.description>
   <DMSL_Weapon_IED.label>IED</DMSL_Weapon_IED.label>
   <DMSL_Weapon_IED.description>如你所见，这是一个遥控炸弹。最多同时丢出四个。</DMSL_Weapon_IED.description>
   <DMSL_Bullet_2HuntingRifle.label>狩猎步枪弹</DMSL_Bullet_2HuntingRifle.label>

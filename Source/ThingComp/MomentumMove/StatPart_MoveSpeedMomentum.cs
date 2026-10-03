@@ -17,16 +17,7 @@ namespace DMS_Legion
             if (comp == null)
                 return;
 
-            var props = comp.Props;
-            int cells = comp.CellsMoved;
-            if (cells <= 0 || props.cellsToMaxSpeed <= 0 || props.maxSpeedFactor <= 1f)
-                return;
-
-            float t = (float)cells / props.cellsToMaxSpeed;
-            if (t > 1f)
-                t = 1f;
-            float factor = 1f + t * (props.maxSpeedFactor - 1f);
-            val *= factor;
+            val *= comp.SpeedFactor;
         }
 
         public override string ExplanationPart(StatRequest req)
@@ -35,15 +26,10 @@ namespace DMS_Legion
                 return null!;
 
             var comp = pawn.GetComp<CompMoveSpeedMomentum>();
-            if (comp == null || comp.CellsMoved <= 0)
+            if (comp == null || comp.SpeedFactor <= 1f)
                 return null!;
 
-            var props = comp.Props;
-            float t = (float)comp.CellsMoved / props.cellsToMaxSpeed;
-            if (t > 1f)
-                t = 1f;
-            float factor = 1f + t * (props.maxSpeedFactor - 1f);
-            return "DMSL_MomentumMoveSpeed".Translate(comp.CellsMoved, props.cellsToMaxSpeed, factor.ToStringPercent());
+            return "DMSL_MomentumMoveSpeed".Translate(comp.CellsMoved, comp.Props.cellsToMaxSpeed, comp.SpeedFactor.ToStringPercent());
         }
     }
 }

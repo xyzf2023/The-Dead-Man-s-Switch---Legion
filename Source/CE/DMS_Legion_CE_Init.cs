@@ -1,3 +1,4 @@
+using HarmonyLib;
 using Verse;
 
 namespace DMS_Legion
@@ -17,6 +18,7 @@ namespace DMS_Legion
                 return;
             }
 
+            new Harmony("DMS_Legion.CE").PatchAll(typeof(DMS_Legion_CE_Init).Assembly);
             Log.Message("[DMS_Legion] Combat Extended兼容已加载。");
         }
     }

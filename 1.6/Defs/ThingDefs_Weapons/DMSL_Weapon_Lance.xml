@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 根节点：存放所有 Def 定义 -->
 <Defs>
-    <!-- 物品定义：父类为原版锐利近战武器（无品质/样式，见 comps） -->
+    <!-- 物品定义：父类为原版锐利近战武器 -->
     <ThingDef ParentName="BaseMeleeWeapon_Sharp">
         <!-- 唯一标识符，用于代码与补丁引用 -->
         <defName>DMSL_Weapon_Lance</defName>
@@ -104,10 +104,15 @@
             </li>
             <!-- 持握时按朝向旋转贴图，角度与绘制偏移可在下方覆盖 -->
             <li Class="DMS_Legion.CompProperties_LanceDrawRotation">
-                <!-- 面向下方(South)时贴图额外旋转（度）。负值=顺时针，-90=贴图原文件顺时针转90° -->
+                <!-- 角度直接表示最终世界旋转，镜像独立配置；保持既有持握外观 -->
                 <southRotationOffset>88</southRotationOffset>
-                <!-- 面向上方(North)时贴图额外旋转（度）。正值=逆时针，90=贴图原文件逆时针转90° -->
-                <northRotationOffset>-90</northRotationOffset>
+                <southFlip>false</southFlip>
+                <northRotationOffset>90</northRotationOffset>
+                <northFlip>true</northFlip>
+                <eastRotationOffset>0</eastRotationOffset>
+                <eastFlip>false</eastFlip>
+                <westRotationOffset>2</westRotationOffset>
+                <westFlip>true</westFlip>
                 <!-- 面向右方(East)时绘制位置 X 偏移（世界单位） -->
                 <eastDrawOffsetX>0.8</eastDrawOffsetX>
                 <!-- 面向右方(East)时绘制位置 Z 偏移（世界单位） -->
