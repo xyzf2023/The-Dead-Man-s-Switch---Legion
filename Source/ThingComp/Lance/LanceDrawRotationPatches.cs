@@ -1,13 +1,12 @@
 using HarmonyLib;
 using Verse;
 using UnityEngine;
-using RimWorld;
 
 namespace DMS_Legion
 {
     /// <summary>
-    /// 骑士长枪持握时使用自定义渲染，完全由 CompLanceDrawRotation 的 XML 角度控制旋转，
-    /// 不经过原版 DrawEquipmentAiming 的 equippedAngleOffset 与分支逻辑。
+    /// 骑士长枪持握时按 XML 的最终角度、镜像和偏移绘制。
+    /// 只替换持握入口；攻击瞄准继续使用原版 equippedAngleOffset。
     /// </summary>
     [HarmonyPatch(typeof(PawnRenderUtility), nameof(PawnRenderUtility.DrawCarriedWeapon))]
     public static class Patch_DrawCarriedWeapon
@@ -18,21 +17,6 @@ namespace DMS_Legion
         private static readonly Vector3 EqLocSouth = new Vector3(0f, 0f, -0.22f);
         private static readonly Vector3 EqLocWest = new Vector3(-0.22f, 0f, -0.22f);
 
-        /// <summary>
-        /// 持握时 mesh 在世界空间中的基准旋转（度）。设为 0 表示以贴图原文件为基准，仅用 XML 偏移控制。
-        /// </summary>
-        private const float BaseCarriedAngle = 0f;
-
-        /// <summary>
-        /// West 朝向时传入 DrawWeaponMesh 的角度，使使用 plane10Flip 且最终旋转 = 127 - 180 - equippedAngleOffset。
-        /// 返回 127 - equippedAngleOffset（归一化到 0~360），落在 (160,200) 时由 DrawWeaponMesh 用 flip。
-        /// </summary>
-        private static float WestAngle(Thing eq)
-        {
-            float deg = 127f - eq.def.equippedAngleOffset;
-            return (deg % 360f + 360f) % 360f;
-        }
-
         [HarmonyPrefix]
         public static bool Prefix(ThingWithComps? weapon, Vector3 drawPos, Rot4 facing, float equipmentDrawDistanceFactor)
         {
@@ -42,29 +26,39 @@ namespace DMS_Legion
             if (comp == null)
                 return true; // 非长枪：走原版
 
+            CompProperties_LanceDrawRotation props = comp.Props;
             Vector3 loc = drawPos + EquipmentDrawOffset(facing, equipmentDrawDistanceFactor);
+            float angle;
+            bool flip;
             if (facing == Rot4.East)
             {
-                loc.x += comp.Props.eastDrawOffsetX;
-                loc.z += comp.Props.eastDrawOffsetZ;
+                loc.x += props.eastDrawOffsetX;
+                loc.z += props.eastDrawOffsetZ;
+                angle = props.eastRotationOffset;
+                flip = props.eastFlip;
             }
             else if (facing == Rot4.West)
             {
-                loc.x += comp.Props.westDrawOffsetX;
-                loc.z += comp.Props.westDrawOffsetZ;
+                loc.x += props.westDrawOffsetX;
+                loc.z += props.westDrawOffsetZ;
+                angle = props.westRotationOffset;
+                flip = props.westFlip;
             }
             else if (facing == Rot4.South)
             {
-                loc.x += comp.Props.southDrawOffsetX;
-                loc.z += comp.Props.southDrawOffsetZ;
+                loc.x += props.southDrawOffsetX;
+                loc.z += props.southDrawOffsetZ;
+                angle = props.southRotationOffset;
+                flip = props.southFlip;
             }
-            else if (facing == Rot4.North)
+            else
             {
-                loc.x += comp.Props.northDrawOffsetX;
-                loc.z += comp.Props.northDrawOffsetZ;
+                loc.x += props.northDrawOffsetX;
+                loc.z += props.northDrawOffsetZ;
+                angle = props.northRotationOffset;
+                flip = props.northFlip;
             }
-            float angle = CarriedAngleForFacing(weapon!, facing, comp.Props);
-            DrawWeaponMesh(weapon, loc, angle);
+            DrawWeaponMesh(weapon, loc, angle, flip);
             return false; // 已自定义绘制，跳过原版
         }
 
@@ -80,45 +74,15 @@ namespace DMS_Legion
             }
         }
 
-        private static float CarriedAngleForFacing(Thing weapon, Rot4 facing, CompProperties_LanceDrawRotation props)
+        private static void DrawWeaponMesh(Thing eq, Vector3 drawLoc, float angleDeg, bool flip)
         {
-            float deg;
-            switch (facing.AsInt)
-            {
-                case 0: deg = BaseCarriedAngle + props.northRotationOffset; break;
-                case 1: deg = BaseCarriedAngle; break;
-                case 2: deg = BaseCarriedAngle + props.southRotationOffset; break;
-                case 3: deg = WestAngle(weapon); break;
-                default: deg = BaseCarriedAngle; break;
-            }
-            return (deg % 360f + 360f) % 360f;
-        }
-
-        private static void DrawWeaponMesh(Thing eq, Vector3 drawLoc, float angleDeg)
-        {
-            Mesh mesh;
-            float num = angleDeg;
-            if (num > 20f && num < 160f)
-                mesh = MeshPool.plane10;
-            else if (num > 200f && num < 340f)
-            {
-                mesh = MeshPool.plane10Flip;
-                num = (num - 180f + 360f) % 360f;
-            }
-            else if (num >= 160f && num <= 200f)
-            {
-                // West 等需镜像：用 plane10Flip，旋转 = angleDeg - 180（与原版 217 分支一致）
-                mesh = MeshPool.plane10Flip;
-                num = (angleDeg - 180f + 360f) % 360f;
-            }
-            else
-                mesh = MeshPool.plane10;
+            Mesh mesh = flip ? MeshPool.plane10Flip : MeshPool.plane10;
 
             Material mat = eq.Graphic is Graphic_StackCount gsc
                 ? gsc.SubGraphicForStackCount(1, eq.def).MatSingleFor(eq)
                 : eq.Graphic.MatSingleFor(eq);
             Vector3 scale = new Vector3(eq.Graphic.drawSize.x, 0f, eq.Graphic.drawSize.y);
-            Matrix4x4 m = Matrix4x4.TRS(drawLoc, Quaternion.AngleAxis(num, Vector3.up), scale);
+            Matrix4x4 m = Matrix4x4.TRS(drawLoc, Quaternion.AngleAxis(angleDeg, Vector3.up), scale);
             Graphics.DrawMesh(mesh, m, mat, 0);
         }
     }
