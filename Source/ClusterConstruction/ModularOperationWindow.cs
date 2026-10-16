@@ -1917,13 +1917,17 @@ namespace DMS_Legion
 
             // 获取应该显示的行（最新的maxTotalLines行）
             int startIndex = Mathf.Max(0, _displayedLines.Count - maxTotalLines);
-            var linesToShow = _displayedLines.GetRange(startIndex, Mathf.Min(maxTotalLines, _displayedLines.Count));
+            int lineCount = Mathf.Min(maxTotalLines, _displayedLines.Count);
+            if (lineCount < 0)
+            {
+                throw new ArgumentOutOfRangeException("count");
+            }
 
             // 从顶部开始绘制行
             float currentY = rect.y;
-            for (int i = 0; i < linesToShow.Count; i++)
+            for (int i = 0; i < lineCount; i++)
             {
-                var line = linesToShow[i];
+                var line = _displayedLines[startIndex + i];
                 Rect lineRect = new Rect(rect.x, currentY, rect.width, lineHeight);
 
                 // 绘制单行
