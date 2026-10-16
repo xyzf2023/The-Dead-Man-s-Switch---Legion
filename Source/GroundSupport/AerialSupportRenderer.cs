@@ -78,7 +78,10 @@ namespace DMS_Legion.GroundSupport
             }
 
             // 更新所有轰炸序列
-            activeBombingSequences.RemoveAll(seq => { seq.BindOwner(map); return seq.Tick(); });
+            if (activeBombingSequences.Count > 0)
+            {
+                activeBombingSequences.RemoveAll(seq => { seq.BindOwner(map); return seq.Tick(); });
+            }
         }
 
         /// <summary>
