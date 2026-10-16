@@ -65,9 +65,11 @@ namespace DMS_Legion
                 if (map == null) continue;
                 var comp = map.GetComponent<CommsSupportPendingComponent>();
                 if (comp == null) continue;
-                int? t = comp.GetMinPendingNukeStrikeRemainingTicks();
-                if (t == null) continue;
-                if (min == null || t.Value < min.Value) min = t.Value;
+                foreach (int t in comp.GetPendingNukeStrikeRemainingTicks())
+                {
+                    if (t <= 0) continue;
+                    if (min == null || t < min.Value) min = t;
+                }
             }
             return min;
         }

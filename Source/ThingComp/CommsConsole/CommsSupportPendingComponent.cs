@@ -114,19 +114,6 @@ namespace DMS_Legion
             return list;
         }
 
-        /// <summary>仅供警告读取当前最小的正数核打击剩余 tick，不创建列表。</summary>
-        internal int? GetMinPendingNukeStrikeRemainingTicks()
-        {
-            int? min = null;
-            foreach (var p in pendingSupports)
-            {
-                if (p.supportTypeDefName == NuclearStrikeDefName && p.remainingTicks > 0 &&
-                    (min == null || p.remainingTicks < min.Value))
-                    min = p.remainingTicks;
-            }
-            return min;
-        }
-
         public override void MapComponentTick()
         {
             base.MapComponentTick();
