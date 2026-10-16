@@ -101,7 +101,7 @@ namespace DMS_Legion.GroundSupport.SupportEffects
 
         public override void MapComponentTick()
         {
-            if (activeFirefoamRippleSequences != null)
+            if (activeFirefoamRippleSequences != null && activeFirefoamRippleSequences.Count > 0)
                 activeFirefoamRippleSequences.RemoveAll(seq => seq.Tick(this));
         }
 
