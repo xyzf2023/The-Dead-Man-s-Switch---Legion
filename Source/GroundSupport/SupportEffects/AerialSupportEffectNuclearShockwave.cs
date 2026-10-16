@@ -191,7 +191,7 @@ namespace DMS_Legion.GroundSupport.SupportEffects
 
         public override void MapComponentTick()
         {
-            if (activeSequences != null)
+            if (activeSequences != null && activeSequences.Count > 0)
                 activeSequences!.RemoveAll(seq => seq.Tick(this));
         }
 
