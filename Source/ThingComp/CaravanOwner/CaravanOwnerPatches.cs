@@ -203,7 +203,7 @@ namespace DMSL
     }
 
     /// <summary>
-    /// 编队界面发送时，为带 CompCaravanOwner 的机械体临时注入 story/skills，以便原版逻辑能正确处理；发送后恢复。
+    /// 编队界面发送时，为带 CompCaravanOwner 的机械体临时注入 story/skills，以便原版逻辑能正确处理；正常或异常退出后恢复。
     /// </summary>
     [HarmonyPatch(typeof(Dialog_FormCaravan), "TrySend")]
     public static class Patch_Dialog_FormCaravan_TrySend
@@ -243,14 +243,14 @@ namespace DMSL
 
                 if (pawn.story == null)
                 {
-                    pawn.story = new Pawn_StoryTracker(pawn);
                     __state.StoryAdded.Add(pawn);
+                    pawn.story = new Pawn_StoryTracker(pawn);
                 }
 
                 if (pawn.skills == null)
                 {
-                    pawn.skills = new Pawn_SkillTracker(pawn);
                     __state.SkillsAdded.Add(pawn);
+                    pawn.skills = new Pawn_SkillTracker(pawn);
                 }
             }
         }
@@ -258,28 +258,45 @@ namespace DMSL
         [HarmonyPostfix]
         public static void Postfix(ref TempState __state)
         {
-            if (__state.SkillsAdded != null)
+            RestoreTemporaryTrackers(ref __state);
+        }
+
+        [HarmonyFinalizer]
+        public static void Finalizer(ref TempState __state)
+        {
+            // void Finalizer 不替换或吞掉原异常；也覆盖 Prefix 部分完成后抛异常的路径。
+            RestoreTemporaryTrackers(ref __state);
+        }
+
+        private static void RestoreTemporaryTrackers(ref TempState state)
+        {
+            if (state.SkillsAdded != null)
             {
-                for (int i = 0; i < __state.SkillsAdded.Count; i++)
+                for (int i = 0; i < state.SkillsAdded.Count; i++)
                 {
-                    Pawn pawn = __state.SkillsAdded[i];
+                    Pawn pawn = state.SkillsAdded[i];
                     if (pawn != null)
                     {
                         pawn.skills = null;
                     }
                 }
+
+                // 正常流程在 Postfix 恢复后，Finalizer 不再重复清空字段。
+                state.SkillsAdded.Clear();
             }
 
-            if (__state.StoryAdded != null)
+            if (state.StoryAdded != null)
             {
-                for (int i = 0; i < __state.StoryAdded.Count; i++)
+                for (int i = 0; i < state.StoryAdded.Count; i++)
                 {
-                    Pawn pawn = __state.StoryAdded[i];
+                    Pawn pawn = state.StoryAdded[i];
                     if (pawn != null)
                     {
                         pawn.story = null;
                     }
                 }
+
+                state.StoryAdded.Clear();
             }
         }
     }
