@@ -19,7 +19,8 @@ namespace DMS_Legion
                 return false;
             if (!CompMechCommanderMarker.PawnHasMarker(pawn))
                 return false;
-            return workType == WorkTypeDefOf.Crafting || workType == WorkTypeDefOf.Smithing;
+            return (workType == WorkTypeDefOf.Crafting || workType == WorkTypeDefOf.Smithing)
+                && !pawn.WorkTypeIsDisabled(workType);
         }
 
         [HarmonyTranspiler]
@@ -29,29 +30,38 @@ namespace DMS_Legion
             MethodInfo getPriority = AccessTools.Method(typeof(Pawn_WorkSettings), nameof(Pawn_WorkSettings.GetPriority));
             MethodInfo allowZeroPriority = AccessTools.Method(typeof(Patch_FloatMenuOptionProvider_WorkGivers_AllowCommanderZeroPriority), nameof(AllowZeroPriority));
 
-            for (int i = 0; i < codes.Count - 2; i++)
+            int matchIndex = -1;
+            int matchCount = 0;
+            for (int i = 1; i < codes.Count - 1; i++)
             {
                 CodeInstruction first = codes[i];
                 if (first.opcode == OpCodes.Callvirt && (MethodInfo)first.operand == getPriority
-                    && codes[i + 1].opcode == OpCodes.Ldc_I4_0
-                    && codes[i + 2].opcode == OpCodes.Ceq)
+                    && (codes[i + 1].opcode == OpCodes.Brtrue || codes[i + 1].opcode == OpCodes.Brtrue_S)
+                    && IsLoadLocal(codes[i - 1].opcode))
                 {
-                    CodeInstruction loadWorkType = codes[i - 1];
-                    if (!IsLoadLocal(loadWorkType.opcode))
-                        break;
-
-                    codes.InsertRange(i + 3, new[]
-                    {
-                        new CodeInstruction(OpCodes.Ldarg_1),
-                        new CodeInstruction(loadWorkType.opcode, loadWorkType.operand),
-                        new CodeInstruction(OpCodes.Call, allowZeroPriority),
-                        new CodeInstruction(OpCodes.Ldc_I4_0),
-                        new CodeInstruction(OpCodes.Ceq),
-                        new CodeInstruction(OpCodes.And)
-                    });
-                    break;
+                    matchIndex = i;
+                    matchCount++;
                 }
             }
+
+            if (matchCount != 1)
+            {
+                Log.Warning($"[DMS_Legion] 指挥官零优先级右键补丁匹配到 {matchCount} 处预期 IL（应为 1），保留原版判断。");
+                return codes;
+            }
+
+            CodeInstruction loadWorkType = codes[matchIndex - 1];
+            CodeInstruction loadPawn = new CodeInstruction(OpCodes.Ldarg_1);
+            // 保留原 brtrue 的目标，仅将条件扩展为「有优先级或允许零优先级」。
+            loadPawn.labels.AddRange(codes[matchIndex + 1].labels);
+            codes[matchIndex + 1].labels.Clear();
+            codes.InsertRange(matchIndex + 1, new[]
+            {
+                loadPawn,
+                new CodeInstruction(loadWorkType.opcode, loadWorkType.operand),
+                new CodeInstruction(OpCodes.Call, allowZeroPriority),
+                new CodeInstruction(OpCodes.Or)
+            });
 
             return codes;
         }
