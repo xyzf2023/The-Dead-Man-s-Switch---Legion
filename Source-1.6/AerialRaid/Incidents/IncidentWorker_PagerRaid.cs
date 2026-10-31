@@ -213,35 +213,39 @@ namespace DMS_Legion.AerialRaid
         /// </summary>
         protected override bool TryResolveRaidFaction(IncidentParms parms)
         {
-            // 如果已经指定了派系，直接使用
-            if (parms.faction != null)
+            if (parms.target is not Map)
             {
-                return true;
+                return false;
             }
 
-            // 查找符合条件的派系：敌对、工业及以上科技
+            // 对指定派系保留原版强制事件例外，但不将不合适的派系悄然替换。
+            if (parms.faction != null)
+            {
+                return parms.faction.HostileTo(Faction.OfPlayer) &&
+                    (!parms.faction.deactivated || parms.forced) &&
+                    CanGenerateRaidGroup(parms.faction, parms);
+            }
+
+            // 自动选择时先排除不能在目标地图发起袭击或不能生成队伍的派系。
             Faction? targetFaction = null;
             foreach (Faction faction in Find.FactionManager.AllFactions)
             {
-                if (faction.def.hidden || faction.defeated || !faction.HostileTo(Faction.OfPlayer))
+                if (faction.def.hidden || faction.deactivated || faction.def.raidsForbidden ||
+                    !faction.HostileTo(Faction.OfPlayer) || faction.def.techLevel < TechLevel.Industrial ||
+                    !FactionCanBeGroupSource(faction, parms) || !CanGenerateRaidGroup(faction, parms))
                 {
                     continue;
                 }
 
-                // 检查科技等级：工业及以上
-                TechLevel techLevel = faction.def.techLevel;
-                if (techLevel >= TechLevel.Industrial)
+                // 优先选择海盗派系
+                if (faction.def.defName == "Pirate")
                 {
-                    // 优先选择海盗派系
-                    if (faction.def.defName == "Pirate")
-                    {
-                        targetFaction = faction;
-                        break;
-                    }
-                    else if (targetFaction == null)
-                    {
-                        targetFaction = faction;
-                    }
+                    targetFaction = faction;
+                    break;
+                }
+                else if (targetFaction == null)
+                {
+                    targetFaction = faction;
                 }
             }
 
@@ -252,6 +256,35 @@ namespace DMS_Legion.AerialRaid
 
             parms.faction = targetFaction;
             return true;
+        }
+
+        private static bool CanGenerateRaidGroup(Faction faction, IncidentParms parms)
+        {
+            // 指定 PawnKind 或自定义策略可能直接生成单位，不一定使用 PawnGroupMaker。
+            if ((parms.pawnKind != null && parms.pawnCount > 0) ||
+                (parms.raidStrategy != null && parms.raidStrategy != RaidStrategyDefOf.ImmediateAttack))
+            {
+                return true;
+            }
+
+            PawnGroupKindDef groupKind = parms.pawnGroupKind ?? PawnGroupKindDefOf.Combat;
+            if (faction.def.pawnGroupMakers.NullOrEmpty() ||
+                !faction.def.pawnGroupMakers.Any(maker => maker.kindDef == groupKind))
+            {
+                return false;
+            }
+
+            // 使用副本还原原版生成前的策略、到达方式与点数，避免候选检查污染事件参数。
+            IncidentParms candidateParms = parms.ShallowCopy();
+            candidateParms.faction = faction;
+            candidateParms.raidStrategy ??= RaidStrategyDefOf.ImmediateAttack;
+            candidateParms.raidArrivalMode ??= PawnsArrivalModeDefOf.EdgeWalkIn;
+            candidateParms.points = AdjustedRaidPoints(candidateParms.points, candidateParms.raidArrivalMode,
+                candidateParms.raidStrategy, faction, groupKind, candidateParms.target, candidateParms.raidAgeRestriction);
+
+            PawnGroupMakerParms groupParms = IncidentParmsUtility.GetDefaultPawnGroupMakerParms(groupKind, candidateParms);
+            return faction.def.pawnGroupMakers.Any(maker => maker.kindDef == groupKind &&
+                (groupParms.ignoreGroupCommonality || maker.commonality > 0f) && maker.CanGenerateFrom(groupParms));
         }
 
         /// <summary>
