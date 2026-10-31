@@ -65,8 +65,8 @@
   <DMSL_MechReconstruction_ReportWithTarget>正在对{0}进行机体重构</DMSL_MechReconstruction_ReportWithTarget>
   <DMSL_MechReconstruction_ReportDefault>正在进行机体重构</DMSL_MechReconstruction_ReportDefault>
 
-  <!-- 指挥官不能被其他机械体监管 -->
-  <DMSL_Commander_CannotBeControlledByMech>指挥官不能被机械体控制。</DMSL_Commander_CannotBeControlledByMech>
+  <!-- 指挥官不能监管其他指挥官 -->
+  <DMSL_Commander_CannotBeControlledByMech>指挥官不能控制其他指挥官。</DMSL_Commander_CannotBeControlledByMech>
   <!-- 指挥官不能培育指挥官（账单配置 / 培育限制） -->
   <DMSL_Commander_CannotGestateCommander>指挥官不能培育指挥官。</DMSL_Commander_CannotGestateCommander>
 

@@ -66,7 +66,7 @@
   <DMSL_MechReconstruction_ReportDefault>Reconstructing mech frame</DMSL_MechReconstruction_ReportDefault>
 
   <!-- Commander restrictions -->
-  <DMSL_Commander_CannotBeControlledByMech>Commander cannot be controlled by mechanoids.</DMSL_Commander_CannotBeControlledByMech>
+  <DMSL_Commander_CannotBeControlledByMech>Commanders cannot control other commanders.</DMSL_Commander_CannotBeControlledByMech>
   <DMSL_Commander_CannotGestateCommander>Commander cannot gestate another Commander.</DMSL_Commander_CannotGestateCommander>
 
   <!-- Commanding Bird standby mode gizmo -->
