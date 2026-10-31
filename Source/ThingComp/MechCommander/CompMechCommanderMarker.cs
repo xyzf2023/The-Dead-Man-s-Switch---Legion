@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using HarmonyLib;
 using RimWorld;
 using Verse;
@@ -12,9 +11,6 @@ namespace DMS_Legion
     public partial class CompMechCommanderMarker : ThingComp
     {
         public CompProperties_MechCommanderMarker Props => (CompProperties_MechCommanderMarker)props;
-
-        /// <summary>缓存带 Marker 的 Pawn，避免热路径上重复 GetComp 遍历。在 PostSpawnSetup 注册，在 PawnHasMarker 中遇 Destroyed 时清理。</summary>
-        private static readonly HashSet<Pawn> MarkedPawnsCache = new HashSet<Pawn>();
 
         // 不写入存档：由生命周期队列和设置切换协调运行状态。
         private bool? lastAutonomy;
@@ -47,28 +43,7 @@ namespace DMS_Legion
 
         public static bool PawnHasMarker(Pawn pawn)
         {
-            if (pawn == null)
-            {
-                return false;
-            }
-
-            if (MarkedPawnsCache.Contains(pawn))
-            {
-                if (pawn.Destroyed)
-                {
-                    MarkedPawnsCache.Remove(pawn);
-                    return false;
-                }
-                return true;
-            }
-
-            var comp = pawn.GetComp<CompMechCommanderMarker>();
-            if (comp != null)
-            {
-                MarkedPawnsCache.Add(pawn);
-                return true;
-            }
-            return false;
+            return pawn != null && !pawn.Destroyed && pawn.GetComp<CompMechCommanderMarker>() != null;
         }
 
         public override void PostSpawnSetup(bool respawningAfterLoad)
@@ -76,7 +51,6 @@ namespace DMS_Legion
             base.PostSpawnSetup(respawningAfterLoad);
             if (parent is Pawn p)
             {
-                MarkedPawnsCache.Add(p);
                 lastAutonomy = null;
                 GameComponent_CommanderAutonomy.Queue(p);
                 if (p.mechanitor != null)

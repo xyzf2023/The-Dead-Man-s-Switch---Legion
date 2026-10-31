@@ -17,6 +17,8 @@ namespace DMS_Legion
         /// </summary>
         private static HashSet<int> notifiedTargets = new HashSet<int>();
         private static int lastTick = -1;
+        private static int lastObservedTick = -1;
+        private static System.WeakReference<Game>? notifiedGame;
         /// <summary>
         /// 获取组件属性（类型安全的访问）
         /// </summary>
@@ -65,12 +67,19 @@ namespace DMS_Legion
             if (!canRepair)
             {
                 // 每秒清空一次缓存（60 ticks = 1秒）
+                Game currentGame = Current.Game;
                 int currentTick = Find.TickManager.TicksGame;
-                if (currentTick - lastTick >= 60)
+                bool gameChanged = notifiedGame == null ||
+                    !notifiedGame.TryGetTarget(out Game? cachedGame) ||
+                    !ReferenceEquals(cachedGame, currentGame);
+                if (gameChanged || currentTick < lastObservedTick || currentTick - lastTick >= 60)
                 {
                     notifiedTargets.Clear();
                     lastTick = currentTick;
+                    if (gameChanged)
+                        notifiedGame = new System.WeakReference<Game>(currentGame);
                 }
+                lastObservedTick = currentTick;
 
                 // 如果还没有发送过消息，则发送
                 int targetId = targetPawn.thingIDNumber;
