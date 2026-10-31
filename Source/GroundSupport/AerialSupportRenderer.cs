@@ -571,6 +571,8 @@ namespace DMS_Legion.GroundSupport
         protected Vector3 direction;
         protected float distance;
         public float progress;
+        // 共享 XML 沿用旧的进度配置，按 250 格航线换算为每 Tick 格数。
+        private const float FlightSpeedReferenceDistance = 250f;
         public AerialSupportTypeDef? supportType;
         public AerialSupportRenderer? renderer;
         public bool targetReached;
@@ -579,6 +581,10 @@ namespace DMS_Legion.GroundSupport
         public string? sourceTag;
 
         public void BindOwner(AerialSupportRenderer owner) => renderer = owner;
+        protected void AdvanceProgress()
+        {
+            progress += distance < 0.001f ? 1f : supportType!.flightSpeed * FlightSpeedReferenceDistance / distance;
+        }
         protected bool soundPlayed;
         protected int startDrawFrame; // 开始绘制时的游戏帧数，用于计算实际经过的游戏时间
 
@@ -757,16 +763,12 @@ namespace DMS_Legion.GroundSupport
                 float.IsInfinity(supportType.flightSpeed)) return true;
 
             // 普通支援：直线飞行逻辑
-            // 每次tick前进
-            progress += supportType.flightSpeed;
+            // 按固定的每 Tick 格数推进，同时保留航线进度供绘制和存档使用。
+            AdvanceProgress();
 
             // 检查是否到达目标点
             if (!targetReached)
             {
-                Vector3 currentPos = startPos + direction * distance * progress;
-                Vector3 targetPos2D = new Vector3(endPos.x, currentPos.y, endPos.z);
-
-                // 使用距离检查而不是progress >= 1f，更准确
                 if (progress >= 1f)
                 {
                     targetReached = true;
@@ -1404,7 +1406,7 @@ namespace DMS_Legion.GroundSupport
 
             // 自定义直线支援：直线飞行 + 连续轰炸
             flightTickCounter++;
-            progress += supportType.flightSpeed;
+            AdvanceProgress();
 
             // 通知效果组件当前飞行状态（通过反射动态调用）
             // 效果组件会直接创建和发射Projectile，由RimWorld引擎自动管理
@@ -1413,9 +1415,6 @@ namespace DMS_Legion.GroundSupport
             // 检查是否到达目标点
             if (!targetReached)
             {
-                Vector3 currentPos = startPos + direction * distance * progress;
-                Vector3 targetPos2D = new Vector3(endPos.x, currentPos.y, endPos.z);
-
                 if (progress >= 1f)
                 {
                     targetReached = true;

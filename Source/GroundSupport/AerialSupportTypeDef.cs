@@ -51,7 +51,7 @@ namespace DMS_Legion.GroundSupport
         public string? appearSound = null;
 
         /// <summary>
-        /// 飞行速度（每tick前进的距离比例）
+        /// 飞行速度配置：乘以 250 后为每 Tick 前进的格数，兼容共用的旧版 XML 数值。
         /// </summary>
         public float flightSpeed = 0.05f;
 
