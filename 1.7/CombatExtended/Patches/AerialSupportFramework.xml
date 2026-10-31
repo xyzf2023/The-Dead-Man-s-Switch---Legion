@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 本目录仅在 CE 启用时加载。公共入口映射覆盖能力、通讯台、许可及直接请求。 -->
+<Patch>
+  <Operation Class="PatchOperationAdd">
+    <xpath>Defs/DMS_Legion.GroundSupport.AerialSupportTypeDef[defName="DMSL_AerialSupport_StrafingRun"]</xpath>
+    <value>
+      <replacementSupportType>DMSL_AerialSupport_AttackAircraftBombing</replacementSupportType>
+    </value>
+  </Operation>
+</Patch>
