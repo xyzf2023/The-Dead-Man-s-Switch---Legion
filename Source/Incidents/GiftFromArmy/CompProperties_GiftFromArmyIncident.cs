@@ -20,12 +20,12 @@ namespace DMS_Legion.Incidents.GiftFromArmy
         public List<string> thingDefNames = new List<string>();
 
         /// <summary>
-        /// 每点好感增加的价值
+        /// 旧版字段，仅保留以兼容已有 Def；礼物价值改由设置控制。
         /// </summary>
         public int valuePerGoodwill = 5;
 
         /// <summary>
-        /// 赠送物品总价值上限
+        /// 旧版字段，仅保留以兼容已有 Def；礼物价值不再受此上限限制。
         /// </summary>
         public int maxTotalValue = 500;
     }

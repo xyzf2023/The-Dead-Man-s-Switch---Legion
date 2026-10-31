@@ -15,8 +15,6 @@
     <category>Misc</category>
     <modExtensions>
       <li Class="DMS_Legion.Incidents.GiftFromArmy.CompProperties_GiftFromArmyIncident">
-        <valuePerGoodwill>10</valuePerGoodwill>
-        <maxTotalValue>1000</maxTotalValue>
         <thingDefNames>
           <!-- 原版 -->
           <li>Steel</li>

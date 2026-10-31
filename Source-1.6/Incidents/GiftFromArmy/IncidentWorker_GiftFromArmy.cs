@@ -13,7 +13,7 @@ namespace DMS_Legion.Incidents.GiftFromArmy
 {
     /// <summary>
     /// 来自武装殖民舰队馈赠：仅在与 DMS_Army 盟友时可触发，
-    /// 根据当前好感计算总价值（好感×valuePerGoodwill，上限 maxTotalValue），
+    /// 根据当前好感和设置的倍率计算总价值，
     /// 在组件配置的物品 def 中随机分配生成，空投到贸易空投点。
     /// </summary>
     public class IncidentWorker_GiftFromArmy : IncidentWorker
@@ -38,7 +38,7 @@ namespace DMS_Legion.Incidents.GiftFromArmy
             if (props?.thingDefNames == null || props.thingDefNames.Count == 0)
                 return false;
 
-            int totalValue = GetGiftValue(army, props);
+            int totalValue = GetGiftValue(army);
             if (totalValue <= 0)
                 return false;
 
@@ -66,7 +66,7 @@ namespace DMS_Legion.Incidents.GiftFromArmy
             if (props?.thingDefNames == null || props.thingDefNames.Count == 0)
                 return false;
 
-            int totalValue = GetGiftValue(army, props);
+            int totalValue = GetGiftValue(army);
             List<ThingDef> allowed = ResolveAllowedThingDefs(props);
             if (allowed.Count == 0 || totalValue <= 0)
                 return false;
@@ -79,21 +79,18 @@ namespace DMS_Legion.Incidents.GiftFromArmy
             if (!dropSpot.IsValid)
                 return false;
 
-            IntVec3 firstDropSpot = dropSpot;
-            for (int i = 0; i < things.Count; i++)
-            {
-                // 与轨道商船交付货物一致：每个物品堆各自寻找贸易落点。
-                if (i > 0)
-                    dropSpot = DropCellFinder.TradeDropSpot(map);
-                TradeUtility.SpawnDropPod(dropSpot, map, things[i]);
-            }
+            // 所有物资装入同一个空投仓，落地后由原版逻辑集中释放。
+            var podContents = new ActiveTransporterInfo { leaveSlag = false };
+            foreach (Thing thing in things)
+                podContents.innerContainer.TryAdd(thing);
+            DropPodUtility.MakeDropPodAt(dropSpot, map, podContents);
 
             SendStandardLetter(
                 LetterLabelKey.Translate(),
                 LetterTextKey.Translate(),
                 LetterDefOf.PositiveEvent,
                 parms,
-                new TargetInfo(firstDropSpot, map)
+                new TargetInfo(dropSpot, map)
             );
 
             return true;
@@ -109,13 +106,12 @@ namespace DMS_Legion.Incidents.GiftFromArmy
             return null;
         }
 
-        private static int GetGiftValue(Faction army, CompProperties_GiftFromArmyIncident props)
+        private static int GetGiftValue(Faction army)
         {
             int goodwill = army?.GoodwillWith(Faction.OfPlayer) ?? 0;
             if (goodwill < 0)
                 goodwill = 0;
-            int value = goodwill * props.valuePerGoodwill;
-            return Mathf.Min(value, props.maxTotalValue);
+            return goodwill * Mathf.Clamp(DMSL_ModSettings.settings?.giftFromArmyValueMultiplier ?? 25, 1, 100);
         }
 
         private static List<ThingDef> ResolveAllowedThingDefs(CompProperties_GiftFromArmyIncident props)

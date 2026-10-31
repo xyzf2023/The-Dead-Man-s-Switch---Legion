@@ -29,6 +29,7 @@ namespace DMS_Legion
         // 事件设置
         public bool enableAerialRaid = true;  // 是否启用空袭事件
         public bool enableAerialRaidPager = true;  // 是否启用海盗空袭先导袭击事件
+        public int giftFromArmyValueMultiplier = 25;  // 馈赠礼物价值的好感度倍率
 
         // 视听效果设置
         public bool playAirRaidSiren = true;  // 空袭倒计时时是否播放防空警报
@@ -231,6 +232,7 @@ namespace DMS_Legion
             Scribe_Values.Look(ref useCustomUI, "useCustomUI", true);  // 默认保持开启自定义UI风格
             Scribe_Values.Look(ref enableAerialRaid, "enableAerialRaid", true);
             Scribe_Values.Look(ref enableAerialRaidPager, "enableAerialRaidPager", true);
+            Scribe_Values.Look(ref giftFromArmyValueMultiplier, "giftFromArmyValueMultiplier", 25);
             Scribe_Values.Look(ref playAirRaidSiren, "playAirRaidSiren", true);
             Scribe_Values.Look(ref playNuclearStrikeAudioVisual, "playNuclearStrikeAudioVisual", true);
             Scribe_Values.Look(ref playIEDDetonateSound, "playIEDDetonateSound", true);
