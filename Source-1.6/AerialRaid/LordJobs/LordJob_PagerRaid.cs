@@ -20,6 +20,7 @@ namespace DMS_Legion.AerialRaid
         // -1 表示旧档尚未恢复绑定；-2 表示呼叫已经终止。
         private int callJobId = -1;
         private Pawn? caller;
+        private LordToil? waitForCallToil;
 
         public int AirRaidId => airRaidId;
 
@@ -59,6 +60,12 @@ namespace DMS_Legion.AerialRaid
                 if (queued.job != null && IsTrackedCall(pawn, queued.job)) return true;
             }
             return false;
+        }
+
+        public bool IsAwaitingCallFrom(Pawn pawn)
+        {
+            return lord != null && waitForCallToil != null && lord.CurLordToil == waitForCallToil &&
+                   HasActiveCall() && caller == pawn;
         }
 
         public static bool HasPager(Pawn pawn)
@@ -109,6 +116,12 @@ namespace DMS_Legion.AerialRaid
             int cancelledJobId = callJobId;
             callJobId = -2;
             Pawn? pawn = caller;
+            if (pawn?.health?.hediffSet != null)
+            {
+                HediffDef? markerDef = DefDatabase<HediffDef>.GetNamed("DMSL_PagerCarrierMarker", false);
+                Hediff? marker = markerDef != null ? pawn.health.hediffSet.GetFirstHediffOfDef(markerDef) : null;
+                if (marker != null) pawn.health.RemoveHediff(marker);
+            }
             if (pawn?.jobs == null || cancelledJobId < 0) return;
 
             // 只移除本次呼叫；正在执行的任务由其 FailOn 在下次检查时结束，避免同步重入。
@@ -132,6 +145,7 @@ namespace DMS_Legion.AerialRaid
             // Toil A：等待/防御（其他敌人在这里等待）
             LordToil_DefendPoint waitToil = new LordToil_DefendPoint(rallyPoint);
             graph.AddToil(waitToil);
+            waitForCallToil = waitToil;
 
             // Toil B：等待空袭完成（Job 完成后进入此状态）
             LordToil_DefendPoint waitForAirstrikeToil = new LordToil_DefendPoint(rallyPoint);
