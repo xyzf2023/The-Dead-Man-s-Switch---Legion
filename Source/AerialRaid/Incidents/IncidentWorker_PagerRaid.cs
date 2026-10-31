@@ -82,7 +82,7 @@ namespace DMS_Legion.AerialRaid
                 }
             }
             // 创建自定义 Lord（替换原版策略创建的 Lord）
-            LordJob lordJob = new LordJob_PagerRaid(rallyPoint);
+            LordJob_PagerRaid lordJob = new LordJob_PagerRaid(rallyPoint);
             Lord lord = LordMaker.MakeNewLord(parms.faction, lordJob, map, pawns);
             
             // 验证所有 pawns 都已加入 Lord
@@ -102,7 +102,23 @@ namespace DMS_Legion.AerialRaid
                 Job callJob = JobMaker.MakeJob(DMSL_JobDefOf.DMSL_RaidCallAirSupport);
                 callJob.targetA = caller;
                 callJob.targetB = rallyPoint;
-                caller.jobs.TryTakeOrderedJob(callJob, JobTag.Misc);
+                Job? existingJob = caller.jobs.curJob;
+                if (existingJob != null && existingJob.JobIsSameAs(caller, callJob))
+                {
+                    // 原版对此情况直接返回成功，实际执行的仍是现有任务。
+                    lordJob.BindCallJob(caller, existingJob);
+                    JobMaker.ReturnToPool(callJob);
+                }
+                else
+                {
+                    // 下达任务可能同步启动；先绑定以供 JobDriver 的检查使用。
+                    lordJob.BindCallJob(caller, callJob);
+                    if (!caller.jobs.TryTakeOrderedJob(callJob, JobTag.Misc))
+                    {
+                        JobMaker.ReturnToPool(callJob);
+                        lord.ReceiveMemo(LordJob_PagerRaid.MemoCallFailed);
+                    }
+                }
             }
             else
             {

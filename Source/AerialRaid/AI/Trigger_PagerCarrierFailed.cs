@@ -39,68 +39,8 @@ namespace DMS_Legion.AerialRaid
 
             lastCheckTick = currentTick;
 
-            // 查找携带传呼器标记的 pawn
-            Pawn? carrier = FindPagerCarrier(lord);
-            
-            if (carrier == null)
-            {
-                // 没有找到携带者，可能已经死亡或消失
-                // 返回 true 触发转换（转换会发送 MemoCallFailed）
-                return true;
-            }
-
-            // 检查携带者状态
-            if (carrier.Dead || carrier.Downed || !carrier.Spawned)
-            {
-                // 携带者死亡或倒地，返回 true 触发转换
-                return true;
-            }
-
-            // 检查携带者是否还在执行呼叫空袭Job
-            Job? curJob = carrier.jobs?.curJob;
-            bool isCallingJob = curJob != null && curJob.def != null && curJob.def.defName == "DMSL_RaidCallAirSupport";
-            
-            if (!isCallingJob)
-            {
-                // 携带者不在执行Job，可能Job已经失败或完成
-                // 如果Job完成，应该已经发送了 MemoCallDone，所以这里应该是失败
-                // 但为了避免重复触发，我们检查一下是否已经进入等待空袭阶段
-                // 如果还在 waitToil 阶段，说明Job失败了
-                if (lord.CurLordToil is LordToil_DefendPoint)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        /// <summary>
-        /// 在 Lord 中查找携带传呼器标记的 pawn
-        /// </summary>
-        private Pawn? FindPagerCarrier(Lord lord)
-        {
-            HediffDef? markerDef = DefDatabase<HediffDef>.GetNamed("DMSL_PagerCarrierMarker", false);
-            if (markerDef == null)
-            {
-                return null;
-            }
-
-            foreach (Pawn pawn in lord.ownedPawns)
-            {
-                if (pawn?.health?.hediffSet == null)
-                {
-                    continue;
-                }
-
-                Hediff? markerHediff = pawn.health.hediffSet.GetFirstHediffOfDef(markerDef);
-                if (markerHediff != null)
-                {
-                    return pawn;
-                }
-            }
-
-            return null;
+            // 已排队的任务也是有效呼叫，不应因尚未成为当前任务而判失败。
+            return !(lord.LordJob is LordJob_PagerRaid raid) || !raid.HasActiveCall();
         }
     }
 }
