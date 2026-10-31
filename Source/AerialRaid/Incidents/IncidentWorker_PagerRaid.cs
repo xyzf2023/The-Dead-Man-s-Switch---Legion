@@ -14,6 +14,8 @@ namespace DMS_Legion.AerialRaid
     /// </summary>
     public class IncidentWorker_PagerRaid : IncidentWorker_Raid
     {
+        private const float MinimumColonyWealth = 300000f;
+
         /// <summary>
         /// 检查事件是否可以在当前条件下触发
         /// </summary>
@@ -32,7 +34,7 @@ namespace DMS_Legion.AerialRaid
 
             // 奥德赛 DLC 启用时，若玩家地图在太空中则不允许触发
             Map? map = parms.target as Map;
-            if (map == null || AerialRaidOdysseyUtility.IsMapInSpace(map) ||
+            if (map == null || !HasRequiredColonyWealth(map) || AerialRaidOdysseyUtility.IsMapInSpace(map) ||
                 AerialRaidCancellationUtility.HasCancelableRaid(map))
             {
                 return false;
@@ -43,6 +45,12 @@ namespace DMS_Legion.AerialRaid
 
         protected override bool TryExecuteWorker(IncidentParms parms)
         {
+            // 执行入口可能绕过 CanFireNow，且原版检查结果按 tick 而非地图缓存。
+            if (parms.target is not Map map || !HasRequiredColonyWealth(map))
+            {
+                return false;
+            }
+
             // 确保设置了到达方式（地图边缘生成）
             if (parms.raidArrivalMode == null)
             {
@@ -64,8 +72,6 @@ namespace DMS_Legion.AerialRaid
                 return false;
             }
 
-            Map map = (Map)parms.target;
-            
             // TryGenerateRaidInfo 已经调用了 Arrive，所以敌人应该已经在地图上
             // 使用 spawnCenter 作为集合点，如果无效则使用第一个敌人的位置
             IntVec3 rallyPoint = parms.spawnCenter.IsValid ? parms.spawnCenter : pawns[0].Position;
@@ -130,6 +136,11 @@ namespace DMS_Legion.AerialRaid
             // 发送信件（仅一次）
             SendStandardLetter(parms, new LookTargets(pawns));
             return true;
+        }
+
+        private static bool HasRequiredColonyWealth(Map map)
+        {
+            return map.wealthWatcher != null && map.wealthWatcher.WealthTotal >= MinimumColonyWealth;
         }
 
         /// <summary>

@@ -101,11 +101,11 @@
   <!-- 频段增幅装置：选中建筑时检查信息面板显示充能缓冲可用时长 -->
   <DMSL_BandwidthAmplifier_BufferDuration>充能可用时长：{0}秒</DMSL_BandwidthAmplifier_BufferDuration>
   
-  <!-- 空袭先导袭击（财富达到 3000 时介绍信） -->
+  <!-- 空袭先导袭击（财富达到 280000 时介绍信） -->
   <DMSL_AerialRaidPagerIntro_LetterLabel>关于空袭先导袭击</DMSL_AerialRaidPagerIntro_LetterLabel>
   <DMSL_AerialRaidPagerIntro_LetterText>关于随着殖民地规模扩大，越来越多的势力开始关注殖民地，而海盗自然也想分一杯羹。携带空中支援传呼器的海盗劫掠队将有可能造访殖民地。空中支援传呼器是一种用于调用空中支援的便携式传呼装置，海盗将使用此设备呼叫轰炸以削弱你的殖民地，并在轰炸后发起进攻。\n\n海盗到达殖民地后，携带传呼器的劫掠者会先尝试传输轰炸坐标，此时若能中断其呼叫流程，将能避免后续轰炸。倘若轰炸机已经起飞，可以使用迫击炮发射电子诱饵弹以干扰轰炸机选择打击地点；如果殖民地已具备部署AXF-12战斗机的能力，也可使用此战斗机进行拦截。\n\n&lt;i&gt;如果你招惹了武装殖民舰队，他们也可能派出飞行编队轰炸你的殖民地。也许我们可以使用一样的处理方式？&lt;/i&gt;</DMSL_AerialRaidPagerIntro_LetterText>
 
-  <!-- 与 DMS_Army 结盟且财富达到 3000 时的正面信件 -->
+  <!-- 与 DMS_Army 结盟且财富达到 280000 时的正面信件 -->
   <DMSL_ArmyAllyIntro_LetterLabel>来自武装殖民舰队的讯息</DMSL_ArmyAllyIntro_LetterLabel>
   <DMSL_ArmyAllyIntro_LetterText>鉴于你方已与武装殖民舰队建立盟约关系，殖民舰队指挥部通报如下：\n\n空中支援传呼器调用的轰炸机隶属古代主战师，其作战协议仍接收殖民舰队的最高指令，可向相关编队下达返航命令。\n\n若海盗通过伪造信号非法呼叫对地轰炸，舰队方面可在确认后发送遣返指令，终止轰炸机编队当前攻击流程。\n\n如有需要，可于通讯台请求介入。</DMSL_ArmyAllyIntro_LetterText>
 
