@@ -79,23 +79,21 @@ namespace DMS_Legion.Incidents.GiftFromArmy
             if (!dropSpot.IsValid)
                 return false;
 
-            DropPodUtility.DropThingsNear(
-                dropSpot,
-                map,
-                things,
-                110,
-                canInstaDropDuringInit: false,
-                leaveSlag: false,
-                canRoofPunch: true,
-                forbid: false
-            );
+            IntVec3 firstDropSpot = dropSpot;
+            for (int i = 0; i < things.Count; i++)
+            {
+                // 与轨道商船交付货物一致：每个物品堆各自寻找贸易落点。
+                if (i > 0)
+                    dropSpot = DropCellFinder.TradeDropSpot(map);
+                TradeUtility.SpawnDropPod(dropSpot, map, things[i]);
+            }
 
             SendStandardLetter(
                 LetterLabelKey.Translate(),
                 LetterTextKey.Translate(),
                 LetterDefOf.PositiveEvent,
                 parms,
-                new TargetInfo(dropSpot, map)
+                new TargetInfo(firstDropSpot, map)
             );
 
             return true;
@@ -166,8 +164,16 @@ namespace DMS_Legion.Incidents.GiftFromArmy
 
                 Thing thing = ThingMaker.MakeThing(chosen);
                 thing.stackCount = stackCount;
-                result.Add(thing);
-                remaining -= thing.MarketValue;
+                remaining -= thing.MarketValue * thing.stackCount;
+
+                // 按原版堆叠规则合并兼容物品，并尊重各物品的堆叠上限。
+                foreach (Thing existing in result)
+                {
+                    if (existing.TryAbsorbStack(thing, respectStackLimit: true))
+                        break;
+                }
+                if (!thing.Destroyed)
+                    result.Add(thing);
             }
 
             return result;
