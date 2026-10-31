@@ -37,8 +37,12 @@ namespace DMS_Legion.AerialRaid
         private int callJobId = -1;
         private Pawn? caller;
         private LordToil? waitForCallToil;
+        private LordToil? waitForAirstrikeToil;
 
         public int AirRaidId => airRaidId;
+
+        public bool IsWaitingForAirstrike => lord != null && waitForAirstrikeToil != null &&
+                                             lord.CurLordToil == waitForAirstrikeToil;
 
         public void BindAirRaid(int raidId)
         {
@@ -172,8 +176,9 @@ namespace DMS_Legion.AerialRaid
             waitForCallToil = waitToil;
 
             // Toil B：等待空袭完成（Job 完成后进入此状态）
-            LordToil_DefendPoint waitForAirstrikeToil = new LordToil_DefendPoint(rallyPoint);
-            graph.AddToil(waitForAirstrikeToil);
+            LordToil_DefendPoint waitForAirstrike = new LordToil_DefendPoint(rallyPoint);
+            waitForAirstrikeToil = waitForAirstrike;
+            graph.AddToil(waitForAirstrike);
 
             // Toil C：冲锋
             LordToil_AssaultColony assaultToil = new LordToil_AssaultColony(false);
@@ -191,12 +196,12 @@ namespace DMS_Legion.AerialRaid
             graph.AddTransition(failToAssault);
 
             // 转换2：Job 完成，进入等待空袭状态
-            Transition jobDoneToWait = new Transition(waitToil, waitForAirstrikeToil);
+            Transition jobDoneToWait = new Transition(waitToil, waitForAirstrike);
             jobDoneToWait.AddTrigger(new Trigger_Memo(MemoCallDone)); // Job 完成信号
             graph.AddTransition(jobDoneToWait);
 
             // 转换3：空袭完成时进入 assault
-            Transition completeToAssault = new Transition(waitForAirstrikeToil, assaultToil);
+            Transition completeToAssault = new Transition(waitForAirstrike, assaultToil);
             completeToAssault.AddTrigger(new Trigger_AerialRaidCompleted()); // 空袭完成信号
             completeToAssault.AddPreAction(new TransitionAction_Message("DMSL_PagerRaid_MessageRaidComplete".Translate()));
             graph.AddTransition(completeToAssault);

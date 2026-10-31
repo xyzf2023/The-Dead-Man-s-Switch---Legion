@@ -253,6 +253,7 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
         public override void FinalizeInit()
         {
             base.FinalizeInit();
+            BindLegacyWaitingRaids();
             if (remainingTicks <= 0)
             {
                 return;
@@ -264,6 +265,37 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
             selector?.SetDesiredTargetCount(executionCount);
             selector?.ResumeForActivePrePhase();
             NotifyCommittedTargetUpdated();
+        }
+
+        /// <summary>旧存档中的等待部队共享原地图倒计时，为其绑定同一场次。</summary>
+        private void BindLegacyWaitingRaids()
+        {
+            if (map?.lordManager?.lords == null)
+            {
+                return;
+            }
+
+            foreach (var lord in map.lordManager.lords)
+            {
+                if (!(lord?.LordJob is LordJob_PagerRaid raid) ||
+                    !raid.IsWaitingForAirstrike || raid.AirRaidId > 0)
+                {
+                    continue;
+                }
+
+                // 包括已经结束的旧场次：先占用一个编号，避免下一场复用。
+                if (currentRaidId <= 0)
+                {
+                    lastRaidId = lastRaidId == int.MaxValue ? 1 : lastRaidId + 1;
+                    currentRaidId = lastRaidId;
+                }
+                else if (lastRaidId < currentRaidId)
+                {
+                    lastRaidId = currentRaidId;
+                }
+
+                raid.BindAirRaid(currentRaidId);
+            }
         }
 
         /// <summary>
