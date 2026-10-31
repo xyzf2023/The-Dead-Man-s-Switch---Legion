@@ -152,19 +152,12 @@ namespace DMS_Legion.AerialRaid
             }
             Thing pager = ThingMaker.MakeThing(pagerDef);
 
-            // 尝试穿戴/放入装备槽；若失败则放入物品栏
-            if (pager is Apparel apparel && pawn.apparel != null && ApparelUtility.HasPartsToWear(pawn, pagerDef))
+            // 呼叫任务也支持物品栏持有；避免强制穿戴替换袭击者原有装备。
+            if (pager.stackCount > 1) pager.stackCount = 1;
+            if (pawn.inventory?.innerContainer.TryAdd(pager) != true)
             {
-                pawn.apparel.Wear(apparel, dropReplacedApparel: false);
-            }
-            else
-            {
-                if (pager.stackCount > 1) pager.stackCount = 1;
-                if (!pawn.inventory.innerContainer.TryAdd(pager))
-                {
-                    pager.Destroy(DestroyMode.Vanish);
-                    return null;
-                }
+                pager.Destroy(DestroyMode.Vanish);
+                return null;
             }
 
             // 给持有传呼器的 pawn 添加标记 Hediff
