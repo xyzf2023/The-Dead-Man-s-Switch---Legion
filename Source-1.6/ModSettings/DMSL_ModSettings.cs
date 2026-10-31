@@ -17,6 +17,8 @@ namespace DMS_Legion
     /// </summary>
     public class DMSL_ModSettings : ModSettings
     {
+        public const int DefaultPagerRaidWaitSeconds = 30;
+
         // 静态设置实例
         public static DMSL_ModSettings? settings;
 
@@ -29,6 +31,7 @@ namespace DMS_Legion
         // 事件设置
         public bool enableAerialRaid = true;  // 是否启用空袭事件
         public bool enableAerialRaidPager = true;  // 是否启用海盗空袭先导袭击事件
+        public int pagerRaidWaitSeconds = DefaultPagerRaidWaitSeconds;  // 空袭先导袭击到达集合点后的等待时间（秒）
         public int giftFromArmyValueMultiplier = 25;  // 馈赠礼物价值的好感度倍率
 
         // 视听效果设置
@@ -232,6 +235,9 @@ namespace DMS_Legion
             Scribe_Values.Look(ref useCustomUI, "useCustomUI", true);  // 默认保持开启自定义UI风格
             Scribe_Values.Look(ref enableAerialRaid, "enableAerialRaid", true);
             Scribe_Values.Look(ref enableAerialRaidPager, "enableAerialRaidPager", true);
+            Scribe_Values.Look(ref pagerRaidWaitSeconds, "pagerRaidWaitSeconds", DefaultPagerRaidWaitSeconds);
+            if (Scribe.mode == LoadSaveMode.LoadingVars)
+                pagerRaidWaitSeconds = Mathf.RoundToInt(Mathf.Clamp(pagerRaidWaitSeconds, 0, 180) / 5f) * 5;
             Scribe_Values.Look(ref giftFromArmyValueMultiplier, "giftFromArmyValueMultiplier", 25);
             Scribe_Values.Look(ref playAirRaidSiren, "playAirRaidSiren", true);
             Scribe_Values.Look(ref playNuclearStrikeAudioVisual, "playNuclearStrikeAudioVisual", true);

@@ -29,6 +29,8 @@ namespace DMS_Legion
         // 事件设置
         public bool enableAerialRaid = true;  // 是否启用空袭事件
         public bool enableAerialRaidPager = true;  // 是否启用海盗空袭先导袭击事件
+        public const int DefaultPagerRaidWaitSeconds = 30;
+        public int pagerRaidWaitSeconds = DefaultPagerRaidWaitSeconds;  // 空袭先导抵达后、呼叫前的等待秒数
         public int giftFromArmyValueMultiplier = 25;  // 舰队馈赠每点好感对应的礼物价值
 
         // 视听效果设置
@@ -233,6 +235,11 @@ namespace DMS_Legion
             Scribe_Values.Look(ref useCustomUI, "useCustomUI", true);  // 默认保持开启自定义UI风格
             Scribe_Values.Look(ref enableAerialRaid, "enableAerialRaid", true);
             Scribe_Values.Look(ref enableAerialRaidPager, "enableAerialRaidPager", true);
+            Scribe_Values.Look(ref pagerRaidWaitSeconds, "pagerRaidWaitSeconds", DefaultPagerRaidWaitSeconds);
+            if (Scribe.mode == LoadSaveMode.LoadingVars)
+            {
+                pagerRaidWaitSeconds = Mathf.RoundToInt(Mathf.Clamp(pagerRaidWaitSeconds, 0, 180) / 5f) * 5;
+            }
             Scribe_Values.Look(ref giftFromArmyValueMultiplier, "giftFromArmyValueMultiplier", 25);
             Scribe_Values.Look(ref playAirRaidSiren, "playAirRaidSiren", true);
             Scribe_Values.Look(ref playNuclearStrikeAudioVisual, "playNuclearStrikeAudioVisual", true);

@@ -48,7 +48,7 @@ namespace DMS_Legion
         {
             // 为设置界面添加滚动条，避免在小分辨率或较多选项时内容被裁切
             Rect scrollRect = inRect;
-            Rect viewRect = new Rect(0f, 0f, scrollRect.width - 16f, scrollRect.height + 460f);
+            Rect viewRect = new Rect(0f, 0f, scrollRect.width - 16f, scrollRect.height + 510f);
 
             Widgets.BeginScrollView(scrollRect, ref settingsScrollPosition, viewRect);
 
@@ -76,6 +76,11 @@ namespace DMS_Legion
             listing.CheckboxLabeled("DMSL_Settings_EnableAerialRaidPager".Translate(),
                 ref settings.enableAerialRaidPager,
                 "DMSL_Settings_EnableAerialRaidPager_Desc".Translate());
+
+            Rect pagerWaitLabelRect = listing.Label($"{"DMSL_Settings_PagerRaidWait".Translate()}：{"DMSL_Settings_PagerRaidWait_Value".Translate(settings.pagerRaidWaitSeconds)}");
+            TooltipHandler.TipRegion(pagerWaitLabelRect, "DMSL_Settings_PagerRaidWait_Desc".Translate());
+            float pagerWaitSliderValue = listing.Slider(settings.pagerRaidWaitSeconds, 0f, 180f);
+            settings.pagerRaidWaitSeconds = Mathf.Clamp(Mathf.RoundToInt(pagerWaitSliderValue / 5f) * 5, 0, 180);
 
             Rect giftLabelRect = listing.Label($"{"DMSL_Settings_GiftFromArmyValueMultiplier".Translate()}：{settings.giftFromArmyValueMultiplier}");
             TooltipHandler.TipRegion(giftLabelRect, "DMSL_Settings_GiftFromArmyValueMultiplier_Desc".Translate());
@@ -153,6 +158,7 @@ namespace DMS_Legion
                 // settings.useCustomUI = true;  // 始终为 true，不显示在设置中
                 settings.enableAerialRaid = true;
                 settings.enableAerialRaidPager = true;
+                settings.pagerRaidWaitSeconds = DMSL_ModSettings.DefaultPagerRaidWaitSeconds;
                 settings.giftFromArmyValueMultiplier = 25;
                 settings.playAirRaidSiren = true;
                 settings.playNuclearStrikeAudioVisual = true;

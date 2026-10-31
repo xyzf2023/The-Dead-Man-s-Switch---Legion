@@ -6,6 +6,9 @@
   <DMSL_Settings_EnableAerialRaid_Desc>Allow Armed Colonial Fleet air raid incidents to occur. When hostile to the player, the Armed Colonial Fleet may dispatch bombers to strike your colony.</DMSL_Settings_EnableAerialRaid_Desc>
   <DMSL_Settings_EnableAerialRaidPager>Enable pirate aerial raid vanguard incidents</DMSL_Settings_EnableAerialRaidPager>
   <DMSL_Settings_EnableAerialRaidPager_Desc>Allow pirate aerial raid vanguard incidents.</DMSL_Settings_EnableAerialRaidPager_Desc>
+  <DMSL_Settings_PagerRaidWait>Adjust wait time after aerial raid vanguard arrival</DMSL_Settings_PagerRaidWait>
+  <DMSL_Settings_PagerRaidWait_Desc>Adjust how long aerial raid vanguard attackers wait after arriving before they begin calling for air support.</DMSL_Settings_PagerRaidWait_Desc>
+  <DMSL_Settings_PagerRaidWait_Value>{0} seconds</DMSL_Settings_PagerRaidWait_Value>
   <DMSL_Settings_GiftFromArmyValueMultiplier>Gift from the Armed Colonial Fleet value multiplier</DMSL_Settings_GiftFromArmyValueMultiplier>
   <DMSL_Settings_GiftFromArmyValueMultiplier_Desc>Adjust the value of gifts from the Armed Colonial Fleet. Gift value is calculated as goodwill with the Armed Colonial Fleet at the time of the incident multiplied by this setting.</DMSL_Settings_GiftFromArmyValueMultiplier_Desc>
   <DMSL_Settings_ResetToDefault>Reset all settings to default</DMSL_Settings_ResetToDefault>

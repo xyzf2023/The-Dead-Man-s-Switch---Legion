@@ -6,6 +6,9 @@
   <DMSL_Settings_EnableAerialRaid_Desc>允许生成武装殖民舰队空袭事件。武装殖民舰队会在与玩家敌对时尝试派遣轰炸机打击殖民地。</DMSL_Settings_EnableAerialRaid_Desc>
   <DMSL_Settings_EnableAerialRaidPager>启用海盗空袭先导袭击事件</DMSL_Settings_EnableAerialRaidPager>
   <DMSL_Settings_EnableAerialRaidPager_Desc>允许启用海盗空袭先导袭击事件。</DMSL_Settings_EnableAerialRaidPager_Desc>
+  <DMSL_Settings_PagerRaidWait>调整空袭先导到达后的等待时间</DMSL_Settings_PagerRaidWait>
+  <DMSL_Settings_PagerRaidWait_Desc>可以通过此设置调整空袭先导袭击中，袭击者到达后、执行呼叫流程前的等待时间。</DMSL_Settings_PagerRaidWait_Desc>
+  <DMSL_Settings_PagerRaidWait_Value>{0} 秒</DMSL_Settings_PagerRaidWait_Value>
   <DMSL_Settings_GiftFromArmyValueMultiplier>调整“武装殖民舰队的馈赠”的礼物价值倍率</DMSL_Settings_GiftFromArmyValueMultiplier>
   <DMSL_Settings_GiftFromArmyValueMultiplier_Desc>可以通过此滑条调整事件“武装殖民舰队的馈赠”的礼物价值倍率，计算公式为触发事件时与武装殖民舰队派系好感×此倍率。</DMSL_Settings_GiftFromArmyValueMultiplier_Desc>
   <DMSL_Settings_ResetToDefault>重置所有设置为默认</DMSL_Settings_ResetToDefault>

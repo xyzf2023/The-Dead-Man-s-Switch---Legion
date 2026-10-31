@@ -13,7 +13,7 @@ namespace DMS_Legion.AerialRaid.JobDrivers
     /// </summary>
     public class JobDriver_RaidCallAirSupport : JobDriver
     {
-        private const int WaitAtRallyDuration = 1800; // 在集合点等待 1800 tick（30秒）
+        private const int TicksPerWaitSecond = 60;
         private const int CallDuration = 900; // 呼叫读条 900 tick
 
         public override bool TryMakePreToilReservations(bool errorOnFailed)
@@ -56,7 +56,17 @@ namespace DMS_Legion.AerialRaid.JobDrivers
             }
 
             // 阶段2：在集合点等待一段时间（让大部队有时间集结）
-            Toil waitAtRally = Toils_General.Wait(WaitAtRallyDuration);
+            Toil waitAtRally = Toils_General.Wait(0);
+            waitAtRally.AddPreInitAction(() =>
+            {
+                int waitSeconds = DMSL_ModSettings.settings?.pagerRaidWaitSeconds
+                    ?? DMSL_ModSettings.DefaultPagerRaidWaitSeconds;
+                ticksLeftThisToil = System.Math.Max(0, System.Math.Min(180, waitSeconds)) * TicksPerWaitSecond;
+                if (ticksLeftThisToil == 0)
+                {
+                    ReadyForNextToil();
+                }
+            });
             waitAtRally.FailOn(() => pawn.Dead || pawn.Downed || !HasPager() || !HasRequiredCapacities());
             waitAtRally.defaultCompleteMode = ToilCompleteMode.Delay;
             yield return waitAtRally;
