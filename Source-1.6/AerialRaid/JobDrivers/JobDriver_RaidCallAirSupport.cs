@@ -63,8 +63,10 @@ namespace DMS_Legion.AerialRaid.JobDrivers
             // 阶段3：呼叫读条
             Toil callWait = Toils_General.Wait(CallDuration);
             callWait.FailOn(() => pawn.Dead || pawn.Downed || !HasPager() || !HasRequiredCapacities());
-            callWait.AddFinishAction(OnCallFinished);
             yield return callWait;
+
+            // Toil 的 FinishAction 在任务中断清理时也会执行；只有自然完成等待后才进入此阶段。
+            yield return Toils_General.Do(OnCallFinished);
         }
 
         private bool HasPager()
