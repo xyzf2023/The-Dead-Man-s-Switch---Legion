@@ -50,6 +50,8 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
         private IntVec3 committedFallbackCenter = IntVec3.Invalid;
         private readonly List<IntVec3> lastPublishedTargetCells = new List<IntVec3>();
         private bool committedTargetsDirty;
+        // PostLoadInit 时地图建筑尚未重新生成，需等 FinalizeInit 后恢复引用。
+        private bool needsPostLoadTargetRebuild;
 
         private bool scanInProgress;
         private bool rescanRequested;
@@ -846,6 +848,37 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
             return false;
         }
 
+        public override void FinalizeInit()
+        {
+            base.FinalizeInit();
+            EnsurePostLoadTargetsRestored();
+        }
+
+        /// <summary>在地图建筑生成后恢复存档中的目标；允许前置组件先于本组件初始化。</summary>
+        public void EnsurePostLoadTargetsRestored()
+        {
+            if (!needsPostLoadTargetRebuild)
+            {
+                return;
+            }
+
+            needsPostLoadTargetRebuild = false;
+            RebuildCommittedTargetsFromCells();
+            if (committedBuildingTargets.Count > 0)
+            {
+                lastCommittedBuilding = committedBuildingTargets[0].Building;
+                lastCommittedBuildingTarget = committedBuildingTargets[0].Cell;
+            }
+            else if (IsValidHomeBuildingCell(lastCommittedBuildingTarget))
+            {
+                lastCommittedBuilding = lastCommittedBuildingTarget.GetFirstBuilding(map);
+            }
+            else
+            {
+                lastCommittedBuilding = null;
+            }
+        }
+
         public override void ExposeData()
         {
             base.ExposeData();
@@ -873,20 +906,7 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
                 bool interruptedScan = scanInProgress;
                 ClearScanState();
                 rescanRequested |= interruptedScan;
-                RebuildCommittedTargetsFromCells();
-                if (committedBuildingTargets.Count > 0)
-                {
-                    lastCommittedBuilding = committedBuildingTargets[0].Building;
-                    lastCommittedBuildingTarget = committedBuildingTargets[0].Cell;
-                }
-                else if (IsValidHomeBuildingCell(lastCommittedBuildingTarget))
-                {
-                    lastCommittedBuilding = lastCommittedBuildingTarget.GetFirstBuilding(map);
-                }
-                else
-                {
-                    lastCommittedBuilding = null;
-                }
+                needsPostLoadTargetRebuild = true;
             }
         }
     }

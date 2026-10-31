@@ -246,12 +246,24 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
                 {
                     // 确保状态与 remainingTicks 匹配
                     currentState = CalculateState(remainingTicks);
-                    var selector = GetOrCreateCandidateSelector();
-                    selector?.SetDesiredTargetCount(executionCount);
-                    selector?.ResumeForActivePrePhase();
-                    NotifyCommittedTargetUpdated();
                 }
             }
+        }
+
+        public override void FinalizeInit()
+        {
+            base.FinalizeInit();
+            if (remainingTicks <= 0)
+            {
+                return;
+            }
+
+            // 地图中的建筑此时已生成；先恢复持久化目标，再重建准星和扫描状态。
+            var selector = GetOrCreateCandidateSelector();
+            selector?.EnsurePostLoadTargetsRestored();
+            selector?.SetDesiredTargetCount(executionCount);
+            selector?.ResumeForActivePrePhase();
+            NotifyCommittedTargetUpdated();
         }
 
         /// <summary>
