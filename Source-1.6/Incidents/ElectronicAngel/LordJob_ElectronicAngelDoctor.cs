@@ -2,13 +2,11 @@
 // 文件：LordJob_ElectronicAngelDoctor.cs
 // 说明：电子天使医护框架专用 LordJob：
 //       - 优先对倒地殖民者施放医疗胶水
-//       - 其次救援倒地殖民者到床上
-//       - 再次为需要照料的殖民者执行 TendPatient
+//       - 其次为需要照料的殖民者执行 TendPatient
 //       - 30000 tick 内无医疗相关工作后尝试离场
 // ============================================================================
 
 using System.Collections.Generic;
-using System.Linq;
 using RimWorld;
 using Verse;
 using Verse.AI;
@@ -20,6 +18,8 @@ namespace DMS_Legion.Incidents.ElectronicAngel
     {
         private const string LogPrefix = "[DMSL_ElectronicAngelDoctor]";
         private const int NoWorkTimeoutTicks = 30000;
+        private const int MedicalSearchIntervalTicks = 30;
+        private const int ExitRetryIntervalTicks = 250;
 
         private int lastMedicalWorkTick = -1;
 
@@ -59,22 +59,34 @@ namespace DMS_Legion.Incidents.ElectronicAngel
                 return;
 
             int now = Find.TickManager.TicksGame;
+            // 从首次实际入场开始计时，同时修复尚未接过医疗工作的旧档。
+            if (lastMedicalWorkTick < 0)
+                lastMedicalWorkTick = now;
+
+            Job? curJob = doctor.CurJob;
 
             // 记录正在执行的医疗相关工作
-            if (IsMedicalJob(doctor.CurJob))
+            if (IsMedicalJob(curJob))
             {
                 lastMedicalWorkTick = now;
                 return;
             }
 
+            // 保留正在执行的离场任务，避免反复随机改换出口或被闲逛抢占。
+            if (curJob != null && curJob.def == JobDefOf.Goto && curJob.exitMapOnArrival)
+                return;
+
             // 长时间没有医疗工作则尝试离场
             if (lastMedicalWorkTick >= 0 && now - lastMedicalWorkTick >= NoWorkTimeoutTicks)
             {
-                TryGiveExitJob(doctor);
+                if (doctor.IsHashIntervalTick(ExitRetryIntervalTicks))
+                    TryGiveExitJob(doctor);
                 return;
             }
 
-            Job? curJob = doctor.CurJob;
+            // 仅对寻患和闲逛分配限频；医疗工作识别与超时计时仍每 tick 执行。
+            if (!doctor.IsHashIntervalTick(MedicalSearchIntervalTicks))
+                return;
 
             // 空闲或仅在等待/闲逛/站立保持姿态/普通移动时尝试分配新医疗工作 / 闲逛
             if (curJob == null ||
@@ -84,9 +96,15 @@ namespace DMS_Legion.Incidents.ElectronicAngel
                 curJob.def == JobDefOf.Goto ||
                 curJob.def == JobDefOf.GotoWander)
             {
-                if (TryGiveMedicalGlueJob(doctor, now))
+                Map map = doctor.Map;
+                if (map == null)
                     return;
-                if (TryGiveTendJob(doctor, now))
+
+                // 两种医疗搜索共用一份快照，避免重复枚举，也不跨 tick 缓存患者引用。
+                List<Pawn> candidates = new List<Pawn>(map.mapPawns.FreeColonistsSpawned);
+                if (TryGiveMedicalGlueJob(doctor, candidates, now))
+                    return;
+                if (TryGiveTendJob(doctor, candidates, now))
                     return;
                 TryGiveIdleWanderJob(doctor);
             }
@@ -119,7 +137,7 @@ namespace DMS_Legion.Incidents.ElectronicAngel
             doctor.jobs.TryTakeOrderedJob(job, JobTag.Misc);
         }
 
-        private bool TryGiveMedicalGlueJob(Pawn doctor, int now)
+        private bool TryGiveMedicalGlueJob(Pawn doctor, List<Pawn> candidates, int now)
         {
             if (doctor.abilities == null)
                 return false;
@@ -131,18 +149,6 @@ namespace DMS_Legion.Incidents.ElectronicAngel
             if (ability == null || !ability.CanQueueCast)
                 return false;
 
-            Map map = doctor.Map;
-            if (map == null)
-                return false;
-
-            List<Pawn> candidates = map.mapPawns.FreeColonistsSpawned
-                .Where(p =>
-                    p != null &&
-                    p.Downed &&
-                    !p.Dead &&
-                    p.Faction == Faction.OfPlayer &&
-                    !treatedByMedicalGlue.Contains(p.thingIDNumber))
-                .ToList();
             if (candidates.Count == 0)
                 return false;
 
@@ -151,17 +157,19 @@ namespace DMS_Legion.Incidents.ElectronicAngel
             for (int i = 0; i < candidates.Count; i++)
             {
                 Pawn p = candidates[i];
-                if (!doctor.CanReach(p, PathEndMode.OnCell, Danger.Deadly))
+                if (p == null || !p.Downed || p.Dead || p.Faction != Faction.OfPlayer ||
+                    treatedByMedicalGlue.Contains(p.thingIDNumber))
+                    continue;
+                float distSq = (p.Position - doctor.Position).LengthHorizontalSquared;
+                if (distSq >= bestDistSq)
                     continue;
                 LocalTargetInfo target = p;
                 if (!ability.CanApplyOn(target))
                     continue;
-                float distSq = (p.Position - doctor.Position).LengthHorizontalSquared;
-                if (distSq < bestDistSq)
-                {
-                    bestDistSq = distSq;
-                    best = p;
-                }
+                if (!doctor.CanReach(p, PathEndMode.OnCell, Danger.Deadly))
+                    continue;
+                bestDistSq = distSq;
+                best = p;
             }
 
             if (best == null)
@@ -176,26 +184,21 @@ namespace DMS_Legion.Incidents.ElectronicAngel
 
         // 已移除将殖民者搬运至床上的逻辑，避免与床位/阵营等复杂条件产生额外冲突。
 
-        private bool TryGiveTendJob(Pawn doctor, int now)
+        private bool TryGiveTendJob(Pawn doctor, List<Pawn> candidates, int now)
         {
-            Map map = doctor.Map;
-            if (map == null)
-                return false;
-
-            List<Pawn> candidates = map.mapPawns.FreeColonistsSpawned
-                .Where(p => p != null && !p.Dead && p.Faction == Faction.OfPlayer)
-                .ToList();
             if (candidates.Count == 0)
                 return false;
 
             foreach (Pawn patient in candidates)
             {
-                if (!HealthAIUtility.ShouldBeTendedNowByPlayer(patient))
+                if (patient == null || patient.Dead || patient.Faction != Faction.OfPlayer)
                     continue;
-                if (!doctor.CanReserve(patient, 1, -1, null, false))
+                if (!HealthAIUtility.ShouldBeTendedNowByPlayer(patient))
                     continue;
                 // 简化 GoodLayingStatusForTend：人形需在床上，非人形不站立
                 if (patient.RaceProps.Humanlike && !patient.InBed())
+                    continue;
+                if (!doctor.CanReserve(patient, 1, -1, null, false))
                     continue;
 
                 Thing medicine = HealthAIUtility.FindBestMedicine(doctor, patient);
