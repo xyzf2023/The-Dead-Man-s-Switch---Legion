@@ -67,6 +67,11 @@ namespace DMS_Legion.AerialRaid
                 return false;
             }
 
+            if (AerialRaidCancellationUtility.HasCancelableRaid(map))
+            {
+                return false;
+            }
+
             // 检查MOD设置：是否启用空袭事件
             if (DMSL_ModSettings.settings == null || !DMSL_ModSettings.settings.enableAerialRaid)
             {
@@ -139,12 +144,11 @@ namespace DMS_Legion.AerialRaid
                 return false;
             }
 
-            // 设置倒计时时间
             int countdownTicks = Rand.RangeInclusive(MinCountdownTicks, MaxCountdownTicks);
-            prePhaseComponent.SetRemainingTicks(countdownTicks);
-
-            // 设置空袭执行次数
-            prePhaseComponent.SetExecutionCount(airStrikeCount);
+            if (!prePhaseComponent.TryStart(countdownTicks, airStrikeCount, null, out _))
+            {
+                return false;
+            }
 
             // 使用原版信件系统发送空袭警告信件
             // SendStandardLetter 会自动使用 def.letterLabel, def.letterText, def.letterDef

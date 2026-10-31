@@ -92,28 +92,29 @@ namespace DMS_Legion.AerialRaid.JobDrivers
                 return;
             }
 
-            // 销毁传呼器
-            DestroyPager();
-
-            // 移除传呼器携带者标记 Hediff
-            RemovePagerMarkerHediff();
-
             // 启动空袭倒计时（固定 3 次）
             var comp = AerialRaidPrePhaseComponent.GetOrCreate(pawn.Map);
-            if (comp != null)
-            {
-                // 倒计时沿用 Army 的随机范围
-                int countdownTicks = Rand.RangeInclusive(7500, 12500);
-                comp.SetRemainingTicks(countdownTicks);
-                comp.SetExecutionCount(3);
-                // 设置支援类型为 AncientCorpsRaid
-                comp.SetSupportTypeDefName("DMSL_AerialSupport_AncientCorpsRaid");
-            }
-            else
+            if (comp == null)
             {
                 Messages.Message("DMSL_RaidCall_NoPrePhaseComponent".Translate(), MessageTypeDefOf.RejectInput);
                 NotifyFail();
                 return;
+            }
+
+            int countdownTicks = Rand.RangeInclusive(7500, 12500);
+            if (!comp.TryStart(countdownTicks, 3, "DMSL_AerialSupport_AncientCorpsRaid", out int raidId))
+            {
+                // 另一场空袭正在进行或等待入场，保留传呼器并直接进入进攻。
+                NotifyFail();
+                return;
+            }
+
+            // 只有成功启动后才消耗设备，并在发送完成信号前绑定本次空袭。
+            DestroyPager();
+            RemovePagerMarkerHediff();
+            if (pawn.GetLord()?.LordJob is LordJob_PagerRaid pagerRaid)
+            {
+                pagerRaid.BindAirRaid(raidId);
             }
 
             // 通知 Lord
