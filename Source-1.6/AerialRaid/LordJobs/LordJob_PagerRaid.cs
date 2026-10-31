@@ -12,6 +12,22 @@ namespace DMS_Legion.AerialRaid
     /// </summary>
     public class LordJob_PagerRaid : LordJob
     {
+        private sealed class LordToil_WaitForCall : LordToil_DefendPoint
+        {
+            private readonly LordJob_PagerRaid owner;
+
+            public LordToil_WaitForCall(IntVec3 defendPoint, LordJob_PagerRaid owner) : base(defendPoint)
+            {
+                this.owner = owner;
+            }
+
+            public override void Cleanup()
+            {
+                base.Cleanup();
+                owner.RemoveQueuedCallJob();
+            }
+        }
+
         public const string MemoCallDone = "AirSupportDone";
         public const string MemoCallFailed = "AirSupportFailed";
 
@@ -39,6 +55,7 @@ namespace DMS_Legion.AerialRaid
         {
             RestoreLegacyCallBinding();
             return callJobId >= 0 && caller == pawn && pawn.GetLord() == lord &&
+                   waitForCallToil != null && lord.CurLordToil == waitForCallToil &&
                    job.def == DMSL_JobDefOf.DMSL_RaidCallAirSupport && job.loadID == callJobId;
         }
 
@@ -110,10 +127,22 @@ namespace DMS_Legion.AerialRaid
             }
         }
 
+        private void RemoveQueuedCallJob()
+        {
+            RestoreLegacyCallBinding();
+            Pawn? pawn = caller;
+            int queuedJobId = callJobId;
+            if (pawn?.jobs == null || queuedJobId < 0) return;
+
+            // 只移除本次呼叫，不打断当前任务或其他排队工作。
+            pawn.jobs.jobQueue.RemoveAll(pawn, job => job.def == DMSL_JobDefOf.DMSL_RaidCallAirSupport &&
+                                                        job.loadID == queuedJobId);
+        }
+
         private void CancelCallJob()
         {
             RestoreLegacyCallBinding();
-            int cancelledJobId = callJobId;
+            RemoveQueuedCallJob();
             callJobId = -2;
             Pawn? pawn = caller;
             if (pawn?.health?.hediffSet != null)
@@ -122,11 +151,6 @@ namespace DMS_Legion.AerialRaid
                 Hediff? marker = markerDef != null ? pawn.health.hediffSet.GetFirstHediffOfDef(markerDef) : null;
                 if (marker != null) pawn.health.RemoveHediff(marker);
             }
-            if (pawn?.jobs == null || cancelledJobId < 0) return;
-
-            // 只移除本次呼叫；正在执行的任务由其 FailOn 在下次检查时结束，避免同步重入。
-            pawn.jobs.jobQueue.RemoveAll(pawn, job => job.def == DMSL_JobDefOf.DMSL_RaidCallAirSupport &&
-                                                        job.loadID == cancelledJobId);
         }
 
         public LordJob_PagerRaid()
@@ -143,7 +167,7 @@ namespace DMS_Legion.AerialRaid
             StateGraph graph = new StateGraph();
 
             // Toil A：等待/防御（其他敌人在这里等待）
-            LordToil_DefendPoint waitToil = new LordToil_DefendPoint(rallyPoint);
+            LordToil_DefendPoint waitToil = new LordToil_WaitForCall(rallyPoint, this);
             graph.AddToil(waitToil);
             waitForCallToil = waitToil;
 
