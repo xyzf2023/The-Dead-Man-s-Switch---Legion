@@ -13,7 +13,6 @@ namespace DMS_Legion
     {
         private const int DetonationDelayTicks = 600;
 
-        private static readonly HashSet<int> tmpWeaponIdsOnMap = new HashSet<int>();
         private static readonly HashSet<int> tmpLauncherIds = new HashSet<int>();
         private static readonly List<Projectile_IED> tmpOrphansToDestroy = new List<Projectile_IED>();
 
@@ -83,7 +82,7 @@ namespace DMS_Legion
                 Explode();
         }
 
-        /// <summary>当前地图上由指定武器发射、已落地且尚未开始倒计时的 IED 数量（用于上限与 Gizmo 禁用）。</summary>
+        /// <summary>当前地图上由指定武器发射、已落地且尚未开始倒计时的 IED 数量（用于上限）。</summary>
         public static int GetDeployedCount(Map map, ThingDef projectileDef, int launcherWeaponId)
         {
             if (map == null || projectileDef == null)
@@ -96,6 +95,28 @@ namespace DMS_Legion
                     count++;
             }
             return count;
+        }
+
+        /// <summary>一次检查指定武器是否有可引爆或可清除的 IED。</summary>
+        public static void GetWeaponAvailability(Map map, ThingDef projectileDef, int launcherWeaponId, out bool canDetonate, out bool canClear)
+        {
+            canDetonate = false;
+            canClear = false;
+            if (map == null || projectileDef == null)
+                return;
+            var list = map.listerThings.ThingsInGroup(ThingRequestGroup.Projectile);
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i] is Projectile_IED p && p.def == projectileDef && p.launcherWeaponId == launcherWeaponId)
+                {
+                    canClear = true;
+                    if (p.landed && !p.CountdownStarted)
+                    {
+                        canDetonate = true;
+                        return;
+                    }
+                }
+            }
         }
 
         /// <summary>当前地图上由指定武器发射、已落地且尚未开始倒计时的 IED 列表（用于引爆）。</summary>
@@ -144,10 +165,12 @@ namespace DMS_Legion
             }
             if (tmpLauncherIds.Count == 0)
                 return;
-            tmpWeaponIdsOnMap.Clear();
             var allThings = map.listerThings.ThingsInGroup(ThingRequestGroup.Everything);
             for (int i = 0; i < allThings.Count; i++)
-                tmpWeaponIdsOnMap.Add(allThings[i].thingIDNumber);
+            {
+                if (tmpLauncherIds.Remove(allThings[i].thingIDNumber) && tmpLauncherIds.Count == 0)
+                    return;
+            }
             var pawns = map.mapPawns.AllPawnsSpawned;
             for (int i = 0; i < pawns.Count; i++)
             {
@@ -156,18 +179,24 @@ namespace DMS_Legion
                 {
                     var eqList = pawn.equipment.AllEquipmentListForReading;
                     for (int j = 0; j < eqList.Count; j++)
-                        tmpWeaponIdsOnMap.Add(eqList[j].thingIDNumber);
+                    {
+                        if (tmpLauncherIds.Remove(eqList[j].thingIDNumber) && tmpLauncherIds.Count == 0)
+                            return;
+                    }
                 }
                 if (pawn.inventory != null)
                 {
                     var inv = pawn.inventory.innerContainer;
                     for (int j = 0; j < inv.Count; j++)
-                        tmpWeaponIdsOnMap.Add(inv[j].thingIDNumber);
+                    {
+                        if (tmpLauncherIds.Remove(inv[j].thingIDNumber) && tmpLauncherIds.Count == 0)
+                            return;
+                    }
                 }
             }
             for (int i = 0; i < projectiles.Count; i++)
             {
-                if (projectiles[i] is Projectile_IED p && p.landed && !tmpWeaponIdsOnMap.Contains(p.launcherWeaponId))
+                if (projectiles[i] is Projectile_IED p && p.landed && tmpLauncherIds.Contains(p.launcherWeaponId))
                     tmpOrphansToDestroy.Add(p);
             }
             for (int i = 0; i < tmpOrphansToDestroy.Count; i++)
