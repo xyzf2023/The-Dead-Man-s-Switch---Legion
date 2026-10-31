@@ -4,6 +4,7 @@
 //       远程单位使用 AttackStatic / Goto，避免 Wait_Combat 的原版自动选敌逻辑。
 // ============================================================================
 
+using System.Collections.Generic;
 using RimWorld;
 using Verse;
 using Verse.AI;
@@ -26,12 +27,10 @@ namespace DMS_Legion.Incidents.DigitalAngelSupport
             if (LordJob_DigitalAngelAssistColony.HasNormalActiveThreat(map))
                 return null!;
 
-            Thing? target = FindNearestManhunterAnimal(pawn, map);
+            Thing? target = FindNearestManhunterAnimal(pawn, map, out Verb? verb, out IntVec3 shootingPosition);
             if (target == null)
                 return null!;
 
-            bool allowManualCastWeapons = !pawn.IsColonist && !pawn.IsColonySubhuman;
-            Verb verb = pawn.TryGetAttackVerb(target, allowManualCastWeapons, allowTurrets);
             if (verb == null || verb.verbProps == null)
                 return null!;
 
@@ -47,24 +46,7 @@ namespace DMS_Legion.Incidents.DigitalAngelSupport
             }
             else
             {
-                bool foundDest;
-                IntVec3 dest = IntVec3.Invalid;
-                Thing? previousTarget = pawn.mindState.enemyTarget;
-
-                pawn.mindState.enemyTarget = target;
-                try
-                {
-                    foundDest = TryFindShootingPosition(pawn, out dest, verb);
-                }
-                finally
-                {
-                    pawn.mindState.enemyTarget = previousTarget;
-                }
-
-                if (!foundDest)
-                    return null!;
-
-                if (dest == pawn.Position)
+                if (shootingPosition == pawn.Position)
                 {
                     if (!verb.CanHitTarget(target))
                         return null!;
@@ -73,7 +55,7 @@ namespace DMS_Legion.Incidents.DigitalAngelSupport
                 }
                 else
                 {
-                    job = JobMaker.MakeJob(JobDefOf.Goto, dest);
+                    job = JobMaker.MakeJob(JobDefOf.Goto, shootingPosition);
                     job.expiryInterval = ExpiryInterval_ShooterSucceeded.RandomInRange;
                     job.checkOverrideOnExpire = true;
                 }
@@ -102,33 +84,59 @@ namespace DMS_Legion.Incidents.DigitalAngelSupport
             if (LordJob_DigitalAngelAssistColony.HasNormalActiveThreat(map))
                 return null!;
 
-            return FindNearestManhunterAnimal(pawn, map)!;
+            return FindNearestManhunterAnimal(pawn, map, out _, out _)!;
         }
 
-        private Thing? FindNearestManhunterAnimal(Pawn pawn, Map map)
+        private readonly struct Candidate
         {
-            Thing? best = null;
-            float bestDistSq = float.MaxValue;
-            IntVec3 pos = pawn.Position;
+            public readonly Pawn Pawn;
+            public readonly int DistanceSquared;
+            public readonly int Order;
 
+            public Candidate(Pawn pawn, int distanceSquared, int order)
+            {
+                Pawn = pawn;
+                DistanceSquared = distanceSquared;
+                Order = order;
+            }
+        }
+
+        private Thing? FindNearestManhunterAnimal(Pawn pawn, Map map, out Verb? selectedVerb, out IntVec3 shootingPosition)
+        {
+            selectedVerb = null;
+            shootingPosition = IntVec3.Invalid;
+            var candidates = new List<Candidate>();
+            IntVec3 pos = pawn.Position;
             LordJob_DigitalAngelAssistColony.ForEachValidManhunterAnimal(map, candidate =>
             {
-                if (!IsUsableManhunterTargetFor(pawn, candidate, map))
+                if (!candidate.Position.IsValid || !candidate.Position.InBounds(map))
                     return;
 
-                float distSq = (candidate.Position - pos).LengthHorizontalSquared;
-                if (distSq >= bestDistSq)
-                    return;
-
-                bestDistSq = distSq;
-                best = candidate;
+                candidates.Add(new Candidate(candidate, (candidate.Position - pos).LengthHorizontalSquared, candidates.Count));
             });
 
-            return best;
+            // 距离相同时保留原地图列表顺序，与原先只在距离更近时替换目标的规则一致。
+            candidates.Sort((a, b) =>
+            {
+                int distanceComparison = a.DistanceSquared.CompareTo(b.DistanceSquared);
+                return distanceComparison != 0 ? distanceComparison : a.Order.CompareTo(b.Order);
+            });
+
+            foreach (Candidate candidate in candidates)
+            {
+                if (IsUsableManhunterTargetFor(pawn, candidate.Pawn, map, out selectedVerb, out shootingPosition))
+                    return candidate.Pawn;
+            }
+
+            selectedVerb = null;
+            shootingPosition = IntVec3.Invalid;
+            return null;
         }
 
-        private bool IsUsableManhunterTargetFor(Pawn pawn, Pawn candidate, Map map)
+        private bool IsUsableManhunterTargetFor(Pawn pawn, Pawn candidate, Map map, out Verb? verb, out IntVec3 shootingPosition)
         {
+            verb = null;
+            shootingPosition = IntVec3.Invalid;
             if (pawn == null || candidate == null || map == null)
                 return false;
 
@@ -139,7 +147,7 @@ namespace DMS_Legion.Incidents.DigitalAngelSupport
                 return false;
 
             bool allowManualCastWeapons = !pawn.IsColonist && !pawn.IsColonySubhuman;
-            Verb verb = pawn.TryGetAttackVerb(candidate, allowManualCastWeapons, allowTurrets);
+            verb = pawn.TryGetAttackVerb(candidate, allowManualCastWeapons, allowTurrets);
             if (verb == null || verb.verbProps == null)
                 return false;
 
@@ -153,7 +161,7 @@ namespace DMS_Legion.Incidents.DigitalAngelSupport
             pawn.mindState.enemyTarget = candidate;
             try
             {
-                return TryFindShootingPosition(pawn, out _, verb);
+                return TryFindShootingPosition(pawn, out shootingPosition, verb);
             }
             finally
             {
