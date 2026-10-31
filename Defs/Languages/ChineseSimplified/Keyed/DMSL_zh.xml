@@ -345,4 +345,8 @@
   <DMSL_AXF12_CaravanFallbackTitle>AXF-12 已转为远行队</DMSL_AXF12_CaravanFallbackTitle>
   <DMSL_AXF12_CaravanFallbackText>AXF-12 多次尝试安全降落未果，已携同乘员与全部货物在世界地图组成远行队，并停留原地等待指令。</DMSL_AXF12_CaravanFallbackText>
   <DMSL_AXF12_CaravanFallbackDelayed>AXF-12 的远行队交接未完成，将继续重试。无可组队乘员或合法世界格时，请在殖民地清理可用的着陆空地。</DMSL_AXF12_CaravanFallbackDelayed>
+  <DMSL_FleetCommunicator_Label>联络武装殖民舰队</DMSL_FleetCommunicator_Label>
+  <DMSL_FleetCommunicator_Desc>使用联络器与武装殖民舰队通讯。</DMSL_FleetCommunicator_Desc>
+  <DMSL_FleetCommunicator_WearerUnavailable>穿戴者当前无法使用联络器。</DMSL_FleetCommunicator_WearerUnavailable>
+  <DMSL_FleetCommunicator_FactionUnavailable>武装殖民舰队不可联络。</DMSL_FleetCommunicator_FactionUnavailable>
 </LanguageData>

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <ThingDef ParentName="ApparelNoQualityBase">
+    <defName>DMSL_Apparel_FleetCommunicator</defName>
+    <label>武装殖民舰队联络器</label>
+    <description>武装殖民舰队为作战人员配备的联络终端，可以直接与舰队通讯。</description>
+    <uiIconPath>Clothes/FleetCommunicator/FleetCommunicator</uiIconPath>
+    <apparel>
+      <countsAsClothingForNudity>false</countsAsClothingForNudity>
+      <careIfWornByCorpse>false</careIfWornByCorpse>
+      <bodyPartGroups>
+        <li>Waist</li>
+      </bodyPartGroups>
+      <layers>
+        <li>Belt</li>
+      </layers>
+    </apparel>
+    <comps>
+      <li Class="DMS_Legion.CompProperties_FleetCommunicator" />
+    </comps>
+    <graphicData>
+      <texPath>Clothes/FleetCommunicator/FleetCommunicator</texPath>
+      <graphicClass>Graphic_Single</graphicClass>
+    </graphicData>
+    <costList>
+      <ComponentStamped>1</ComponentStamped>
+      <Tungsteel>20</Tungsteel>
+    </costList>
+    <recipeMaker>
+      <researchPrerequisite>DMS_EquipmentAdvanced</researchPrerequisite>
+      <workSpeedStat>GeneralLaborSpeed</workSpeedStat>
+      <workSkill>Crafting</workSkill>
+      <effectWorking>Smith</effectWorking>
+      <soundWorking>Recipe_Machining</soundWorking>
+      <recipeUsers>
+        <li>DMS_TableMachinePrinter</li>
+      </recipeUsers>
+    </recipeMaker>
+    <equippedStatOffsets>
+      <MechBandwidth MayRequire="Ludeon.RimWorld.Biotech">1</MechBandwidth>
+    </equippedStatOffsets>
+    <statBases>
+      <MaxHitPoints>80</MaxHitPoints>
+      <Flammability>0.4</Flammability>
+      <Beauty>0</Beauty>
+      <Mass>0.2</Mass>
+      <MarketValue>120</MarketValue>
+      <WorkToMake>200</WorkToMake>
+    </statBases>
+    <techLevel>Industrial</techLevel>
+    <thingCategories>
+      <li>ApparelUtility</li>
+    </thingCategories>
+    <generateAllowChance>0</generateAllowChance>
+  </ThingDef>
+</Defs>

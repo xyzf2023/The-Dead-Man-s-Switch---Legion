@@ -335,4 +335,8 @@
   <DMSL_AXF12_CaravanFallbackTitle>AXF-12 Converted to Caravan</DMSL_AXF12_CaravanFallbackTitle>
   <DMSL_AXF12_CaravanFallbackText>After repeated failed landing attempts, the AXF-12 has formed a caravan on the world map with all passengers and cargo, and is holding position awaiting orders.</DMSL_AXF12_CaravanFallbackText>
   <DMSL_AXF12_CaravanFallbackDelayed>AXF-12 caravan handover is not complete yet and will keep retrying. If no passenger can join a caravan or no valid world tile exists, clear an available landing space at the colony.</DMSL_AXF12_CaravanFallbackDelayed>
+  <DMSL_FleetCommunicator_Label>Contact the Armed Colonial Fleet</DMSL_FleetCommunicator_Label>
+  <DMSL_FleetCommunicator_Desc>Use the communicator to contact the Armed Colonial Fleet.</DMSL_FleetCommunicator_Desc>
+  <DMSL_FleetCommunicator_WearerUnavailable>The wearer cannot use the communicator right now.</DMSL_FleetCommunicator_WearerUnavailable>
+  <DMSL_FleetCommunicator_FactionUnavailable>The Armed Colonial Fleet cannot be contacted.</DMSL_FleetCommunicator_FactionUnavailable>
 </LanguageData>
