@@ -48,7 +48,7 @@ namespace DMS_Legion
         {
             // 为设置界面添加滚动条，避免在小分辨率或较多选项时内容被裁切
             Rect scrollRect = inRect;
-            Rect viewRect = new Rect(0f, 0f, scrollRect.width - 16f, scrollRect.height + 400f);
+            Rect viewRect = new Rect(0f, 0f, scrollRect.width - 16f, scrollRect.height + 430f);
 
             Widgets.BeginScrollView(scrollRect, ref settingsScrollPosition, viewRect);
 
@@ -127,6 +127,9 @@ namespace DMS_Legion
             // 杂项
             listing.Label("DMSL_Settings_MiscSection".Translate());
             listing.GapLine();
+            listing.CheckboxLabeled("DMSL_Settings_EnableCommanderAutonomy".Translate(),
+                ref settings.enableCommanderAutonomy,
+                "DMSL_Settings_EnableCommanderAutonomy_Desc".Translate());
             listing.CheckboxLabeled("DMSL_Settings_EnableDrillingBargeExperimentalWorkLogic".Translate(),
                 ref settings.enableDrillingBargeExperimentalWorkLogic,
                 "DMSL_Settings_EnableDrillingBargeExperimentalWorkLogic_Desc".Translate());
@@ -157,6 +160,7 @@ namespace DMS_Legion
                 settings.enableExtraStopReconOption = true;
                 settings.autoAddDigitalAngelFaction = true;
                 settings.enableTankCrushEffect = false;
+                settings.enableCommanderAutonomy = true;
                 DMSL_ModSettings.ClearFontCache();
             }
 
