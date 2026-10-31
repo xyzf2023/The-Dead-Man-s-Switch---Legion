@@ -45,6 +45,7 @@ namespace DMS_Legion.AerialRaid.JobDrivers
             this.FailOn(() => pawn.Downed);
             this.FailOn(() => !HasPager());
             this.FailOn(() => !HasRequiredCapacities());
+            this.FailOn(() => !IsTrackedCall());
 
             // 阶段1：如果 targetB 是集合点，移动到集合点
             if (job.targetB.IsValid)
@@ -71,22 +72,22 @@ namespace DMS_Legion.AerialRaid.JobDrivers
 
         private bool HasPager()
         {
-            return pawn.apparel?.WornApparel.Any(a => a.def.defName == "DMSL_AirSupportPager") == true
-                || pawn.inventory?.innerContainer.Any(t => t.def.defName == "DMSL_AirSupportPager") == true;
+            return LordJob_PagerRaid.HasPager(pawn);
         }
 
         private bool HasRequiredCapacities()
         {
-            var health = pawn.health?.capacities;
-            if (health == null) return false;
-            return health.CapableOf(PawnCapacityDefOf.Manipulation)
-                   && health.CapableOf(PawnCapacityDefOf.Talking)
-                   && health.CapableOf(PawnCapacityDefOf.Sight);
+            return LordJob_PagerRaid.HasRequiredCapacities(pawn);
+        }
+
+        private bool IsTrackedCall()
+        {
+            return pawn.GetLord()?.LordJob is LordJob_PagerRaid raid && raid.IsTrackedCall(pawn, job);
         }
 
         private void OnCallFinished()
         {
-            if (pawn.Dead || pawn.Downed || !HasPager() || !HasRequiredCapacities())
+            if (pawn.Dead || pawn.Downed || !HasPager() || !HasRequiredCapacities() || !IsTrackedCall())
             {
                 NotifyFail();
                 return;
