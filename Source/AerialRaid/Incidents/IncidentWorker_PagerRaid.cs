@@ -32,7 +32,8 @@ namespace DMS_Legion.AerialRaid
 
             // 奥德赛 DLC 启用时，若玩家地图在太空中则不允许触发
             Map? map = parms.target as Map;
-            if (AerialRaidOdysseyUtility.IsMapInSpace(map))
+            if (map == null || AerialRaidOdysseyUtility.IsMapInSpace(map) ||
+                AerialRaidCancellationUtility.HasCancelableRaid(map))
             {
                 return false;
             }

@@ -94,6 +94,10 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
         /// </summary>
         private string? supportTypeDefName = null;
 
+        // 每次启动使用独立编号，避免等待中的袭击队误把新一轮空袭当成自己的空袭。
+        private int lastRaidId;
+        private int currentRaidId;
+
         /// <summary>
         /// 上一次执行目标决策的 Tick
         /// </summary>
@@ -216,6 +220,8 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
             Scribe_Values.Look(ref targetCell, "targetCell", IntVec3.Invalid);
             Scribe_Values.Look(ref executionCount, "executionCount", 1);
             Scribe_Values.Look(ref supportTypeDefName, "supportTypeDefName", null);
+            Scribe_Values.Look(ref lastRaidId, "lastRaidId", 0);
+            Scribe_Values.Look(ref currentRaidId, "currentRaidId", 0);
             Scribe_Values.Look(ref lastDecisionTick, "lastDecisionTick", -1);
             Scribe_Values.Look(ref initializationTick, "initializationTick", -1);
             Scribe_Values.Look(ref initializationSoundPlayed, "initializationSoundPlayed", false);
@@ -613,10 +619,32 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
             return AerialRaidPrePhaseState.CountingDown;
         }
 
-        /// <summary>
-        /// 设置倒计时时间
-        /// </summary>
-        /// <param name="ticks">倒计时时间（Tick），必须大于0</param>
+        /// <summary>仅在地图没有待执行的敌方空袭时，完整启动一轮新的倒计时。</summary>
+        public bool TryStart(int ticks, int count, string? supportType, out int raidId)
+        {
+            raidId = 0;
+            if (map == null || ticks <= 0 || count <= 0 || AerialRaidCancellationUtility.HasCancelableRaid(map))
+            {
+                return false;
+            }
+
+            lastRaidId = lastRaidId == int.MaxValue ? 1 : lastRaidId + 1;
+            currentRaidId = lastRaidId;
+            executionCount = count;
+            lastGeneratedRequest = null;
+            SetRemainingTicks(ticks);
+            SetSupportTypeDefName(supportType);
+            raidId = currentRaidId;
+            return true;
+        }
+
+        /// <summary>旧存档无编号时沿用地图倒计时状态；新场次必须匹配编号。</summary>
+        public bool IsRaidInProgress(int raidId)
+        {
+            return GetRemainingTicks() > 0 && (raidId <= 0 || currentRaidId == raidId);
+        }
+
+        /// <summary>设置倒计时时间，ticks 必须大于 0。</summary>
         public void SetRemainingTicks(int ticks)
         {
             // 验证参数有效性

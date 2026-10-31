@@ -15,6 +15,14 @@ namespace DMS_Legion.AerialRaid
         public const string MemoCallFailed = "AirSupportFailed";
 
         private IntVec3 rallyPoint;
+        private int airRaidId;
+
+        public int AirRaidId => airRaidId;
+
+        public void BindAirRaid(int raidId)
+        {
+            airRaidId = raidId;
+        }
 
         public LordJob_PagerRaid()
         {
@@ -68,6 +76,7 @@ namespace DMS_Legion.AerialRaid
         {
             base.ExposeData();
             Scribe_Values.Look(ref rallyPoint, "rallyPoint");
+            Scribe_Values.Look(ref airRaidId, "airRaidId", 0);
         }
     }
 }
