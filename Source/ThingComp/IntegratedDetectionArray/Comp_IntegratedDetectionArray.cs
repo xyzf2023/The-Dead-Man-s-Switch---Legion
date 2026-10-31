@@ -142,7 +142,7 @@ namespace DMS_Legion.IntegratedDetectionArray
             Map map = parent.Map;
             if (map == null)
                 return;
-            Pawn worker = PawnsFinder.AllMaps_FreeColonists.FirstOrDefault();
+            Pawn? worker = PawnsFinder.AllMaps_FreeColonists.FirstOrDefault();
             if (isLocalMode)
                 DoLocalFind(worker, map);
             else
@@ -150,7 +150,7 @@ namespace DMS_Legion.IntegratedDetectionArray
         }
 
         /// <summary>原版地质扫描仪 100% 效果：在本地地图生成深矿矿脉。</summary>
-        private void DoLocalFind(Pawn worker, Map map)
+        private void DoLocalFind(Pawn? worker, Map map)
         {
             if (!map.Biome.hasBedrock)
             {
@@ -214,7 +214,7 @@ namespace DMS_Legion.IntegratedDetectionArray
         }
 
         /// <summary>原版远距离矿物扫描仪 100% 效果：生成远距离矿脉任务。</summary>
-        private void DoRemoteFind(Pawn worker, Map map)
+        private void DoRemoteFind(Pawn? worker, Map map)
         {
             if (targetMineable?.building?.mineableThing == null)
             {

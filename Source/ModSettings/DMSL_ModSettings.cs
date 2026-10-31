@@ -105,7 +105,7 @@ namespace DMS_Legion
         public static Font? GetModFontAlways()
         {
             const string cacheKey = "mod_font";
-            if (_fontCache.TryGetValue(cacheKey, out Font cachedFont))
+            if (_fontCache.TryGetValue(cacheKey, out Font? cachedFont) && cachedFont != null)
                 return cachedFont;
 
             Font? font = LoadModFont();

@@ -20,7 +20,7 @@ namespace DMS_Legion.AXF12
 
         private const int MinReturnDelayTicks = 120;
 
-        private static readonly FieldInfo ActiveFlightsField =
+        private static readonly FieldInfo? ActiveFlightsField =
             typeof(AerialSupportRenderer).GetField("activeFlights", BindingFlags.Instance | BindingFlags.NonPublic);
 
         public AXF12ReconMissionManager(Game game)

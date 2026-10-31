@@ -1324,7 +1324,7 @@ namespace DMS_Legion.GroundSupport
                         if (compType == null) continue;
 
                         // 查找初始化方法（可选，不是所有效果组件都需要）
-                        MethodInfo initMethod = compType.GetMethod("InitializeExplosionPositions",
+                        MethodInfo? initMethod = compType.GetMethod("InitializeExplosionPositions",
                             BindingFlags.Public | BindingFlags.Static,
                             null,
                             new Type[] { typeof(IntVec3), typeof(IntVec3), compProps.GetType(), typeof(List<IntVec3>).MakeByRefType() },
@@ -1498,7 +1498,7 @@ namespace DMS_Legion.GroundSupport
 
                         // 性能优化：使用缓存避免重复查找 MethodInfo
                         // 首次调用：查找并缓存，后续调用：直接使用缓存
-                        if (!cachedUpdateMethods.TryGetValue(compType, out MethodInfo updateMethod))
+                        if (!cachedUpdateMethods.TryGetValue(compType, out MethodInfo? updateMethod))
                         {
                             // 首次查找：查找 UpdateDuringFlight 静态方法
                             updateMethod = compType.GetMethod("UpdateDuringFlight",
@@ -1527,14 +1527,13 @@ namespace DMS_Legion.GroundSupport
                         for (int i = 0; i < parameters.Length; i++)
                         {
                             var param = parameters[i];
-                            if (param.ParameterType.IsByRef)
+                            if (param.ParameterType.IsByRef && param.Name is string fieldName)
                             {
                                 // 从参数数组中提取修改后的值
                                 object modifiedValue = methodArgs[i];
                                 
                                 // 写回状态值到通用状态字典
-                                Type actualType = param.ParameterType.GetElementType();
-                                SetStateValue(param.Name, modifiedValue);
+                                SetStateValue(fieldName, modifiedValue);
                             }
                         }
                     }
@@ -1559,7 +1558,8 @@ namespace DMS_Legion.GroundSupport
             {
                 object? argValue = null;
                 bool isRefParam = param.ParameterType.IsByRef;
-                Type actualType = isRefParam ? param.ParameterType.GetElementType() : param.ParameterType;
+                Type? actualType = isRefParam ? param.ParameterType.GetElementType() : param.ParameterType;
+                string paramName = param.Name ?? throw new InvalidOperationException("效果组件参数缺少名称");
 
                 // 匹配标准参数
                 if (actualType == typeof(CustomLineFlight))
@@ -1593,29 +1593,29 @@ namespace DMS_Legion.GroundSupport
                 // 匹配状态字段（ref参数）
                 else if (isRefParam && actualType == typeof(List<IntVec3>))
                 {
-                    argValue = GetStateField<List<IntVec3>>(param.Name);
+                    argValue = GetStateField<List<IntVec3>>(paramName);
                     // 如果状态字段为null，创建默认值
                     if (argValue == null)
                     {
                         argValue = new List<IntVec3>();
-                        SetStateField(param.Name, argValue);
+                        SetStateField(paramName, argValue);
                     }
                 }
                 else if (isRefParam && actualType == typeof(HashSet<int>))
                 {
-                    argValue = GetStateField<HashSet<int>>(param.Name);
+                    argValue = GetStateField<HashSet<int>>(paramName);
                     // 如果状态字段为null，创建默认值
                     if (argValue == null)
                     {
                         argValue = new HashSet<int>();
-                        SetStateField(param.Name, argValue);
+                        SetStateField(paramName, argValue);
                     }
                 }
                 // 匹配值类型状态字段（float, int等）
                 else if (isRefParam && actualType != null && actualType.IsValueType)
                 {
                     // 从通用状态字典中获取
-                    argValue = GetStateValue(param.Name, actualType);
+                    argValue = GetStateValue(paramName, actualType);
                     if (argValue == null)
                     {
                         // 如果不存在，创建默认值
@@ -1624,7 +1624,7 @@ namespace DMS_Legion.GroundSupport
                             argValue = Activator.CreateInstance(actualType);
                             if (argValue != null)
                             {
-                                SetStateValue(param.Name, argValue);
+                                SetStateValue(paramName, argValue);
                             }
                         }
                         catch

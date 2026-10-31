@@ -82,26 +82,26 @@ namespace DMS_Legion.Console
             BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
             
             // 设置状态为 Completed
-            FieldInfo stateField = componentType.GetField("currentState", flags);
+            FieldInfo? stateField = componentType.GetField("currentState", flags);
             stateField?.SetValue(prePhaseComponent, AerialRaidPrePhaseState.Completed);
             
             // 设置剩余时间为 0
-            FieldInfo ticksField = componentType.GetField("remainingTicks", flags);
+            FieldInfo? ticksField = componentType.GetField("remainingTicks", flags);
             ticksField?.SetValue(prePhaseComponent, 0);
             
             // 清除目标坐标
-            FieldInfo targetField = componentType.GetField("targetCell", flags);
+            FieldInfo? targetField = componentType.GetField("targetCell", flags);
             targetField?.SetValue(prePhaseComponent, IntVec3.Invalid);
             
             // 重置决策 Tick
-            FieldInfo decisionField = componentType.GetField("lastDecisionTick", flags);
+            FieldInfo? decisionField = componentType.GetField("lastDecisionTick", flags);
             decisionField?.SetValue(prePhaseComponent, -1);
             
             // 重置显示状态（避免下次复用残留）
-            FieldInfo displayPosField = componentType.GetField("crosshairHasDisplayPos", flags);
+            FieldInfo? displayPosField = componentType.GetField("crosshairHasDisplayPos", flags);
             displayPosField?.SetValue(prePhaseComponent, false);
             
-            FieldInfo visualTargetField = componentType.GetField("lastVisualTargetCell", flags);
+            FieldInfo? visualTargetField = componentType.GetField("lastVisualTargetCell", flags);
             visualTargetField?.SetValue(prePhaseComponent, IntVec3.Invalid);
 
             Messages.Message("空袭倒计时已终止", MessageTypeDefOf.PositiveEvent);
