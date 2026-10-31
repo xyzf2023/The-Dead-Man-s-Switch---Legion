@@ -53,6 +53,7 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
         private bool scanInProgress;
         private bool prePhaseActive;
         private int scanIndex;
+        private List<Building>? scanBuildings;
         private List<CommittedRaidTarget> scanBestBuildings = new List<CommittedRaidTarget>();
 
         private IntVec3 cachedHomeCenter = IntVec3.Invalid;
@@ -217,7 +218,7 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
 
         public void AdvanceBuildingScan()
         {
-            if (map == null || !scanInProgress)
+            if (map == null || !scanInProgress || scanBuildings == null)
             {
                 return;
             }
@@ -228,7 +229,7 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
                 return;
             }
 
-            List<Building> buildings = map.listerBuildings.allBuildingsColonist;
+            List<Building> buildings = scanBuildings;
             int processed = 0;
             while (processed < BuildingsPerScanTick && scanIndex < buildings.Count)
             {
@@ -384,6 +385,8 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
                 return;
             }
 
+            // 扫描期间实时列表可能因建筑消失或易主而重排，固定本轮待扫描引用。
+            scanBuildings = new List<Building>(map.listerBuildings.allBuildingsColonist);
             scanInProgress = true;
             scanIndex = 0;
             scanBestBuildings.Clear();
@@ -392,6 +395,7 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
         private void FinishBuildingScan()
         {
             scanInProgress = false;
+            scanBuildings = null;
 
             if (scanBestBuildings.Count > 0)
             {
@@ -549,7 +553,7 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
                 return false;
             }
 
-            if (building.Destroyed || building.Map != map)
+            if (building.Destroyed || building.Map != map || building.Faction != Faction.OfPlayer)
             {
                 return false;
             }
@@ -577,6 +581,7 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
         {
             scanInProgress = false;
             scanIndex = 0;
+            scanBuildings = null;
             scanBestBuildings.Clear();
         }
 
