@@ -202,7 +202,7 @@
 			<li Class="CombatExtended.PatchOperationMakeGunCECompatible">
 				<defName>DMSL_Gun_NorthRedFlag</defName>
 				<statBases>
-					<Mass>265</Mass>
+					<Mass>0</Mass>
 					<RangedWeapon_Cooldown>2.5</RangedWeapon_Cooldown>
 					<SightsEfficiency>2.0</SightsEfficiency>
 					<ShotSpread>0.01</ShotSpread>
