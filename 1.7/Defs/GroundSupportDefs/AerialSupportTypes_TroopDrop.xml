@@ -1,0 +1,253 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <!-- 只由 1.7 加载。flightSpeed × 250 = 格/tick；0.0042 即 1.05 格/tick。 -->
+  <DMS_Legion.GroundSupport.AerialSupportTypeDef Name="DMSL_BlackCurtainDropBase" Abstract="True">
+    <aircraftTexturePath>GroundSupport/LRST-20</aircraftTexturePath>
+    <drawSize>16</drawSize>
+    <flightSpeed>0.0050</flightSpeed>
+    <flightPathType>CustomLine</flightPathType>
+    <!-- 编队统一从北侧进场，沿用框架的边缘横向选点。 -->
+    <startDirection>North</startDirection>
+    <continueDrawingAfterArrival>true</continueDrawingAfterArrival>
+    <appearSoundDef>AerialSupport_Normal</appearSoundDef>
+    <!-- 选线表示投放带；实际双侧落点由受理阶段逐个检查，可击穿薄屋顶。 -->
+    <requiresWalkableTarget>false</requiresWalkableTarget>
+    <requiresUnroofedTarget>false</requiresUnroofedTarget>
+    <effectComps>
+      <li Class="DMS_Legion.GroundSupport.SupportEffects.CompProperties_AerialSupportEffect_TroopDrop">
+        <factionDef>DMSL_Faction_DigitalAngel</factionDef>
+        <fallingPawnDef>DMSL_PawnAerialDrop</fallingPawnDef>
+        <addHediffs>
+          <li>DMSL_Hediff_DigitalAngel</li>
+        </addHediffs>
+        <dropIntervalTicks>1</dropIntervalTicks>
+        <pawnsPerDrop>2</pawnsPerDrop>
+        <fallDurationTicks>24</fallDurationTicks>
+        <fallForwardDistance>12</fallForwardDistance>
+        <maxPawnsPerFlight>12</maxPawnsPerFlight>
+        <flightIntervalTicks>2</flightIntervalTicks>
+        <canRoofPunch>true</canRoofPunch>
+        <dropHeight>2.4</dropHeight>
+        <releaseSideOffset>1.2</releaseSideOffset>
+        <releaseRearOffset>3</releaseRearOffset>
+        <landingSideOffset>2.8</landingSideOffset>
+        <landingScatterRadius>3</landingScatterRadius>
+        <landingDustScale>1.5</landingDustScale>
+        <landingSound>DropPod_Open</landingSound>
+      </li>
+    </effectComps>
+  </DMS_Legion.GroundSupport.AerialSupportTypeDef>
+  <!-- 每个定义是一支部队的编成，超过单机上限时分机；count 为总人数，末批可以只有一名。 -->
+  <!-- 每 1 tick 投放 2 名（左右各 1 名），每 2 tick 下一架入场；满载 12 名分为 6 批。 -->
+  <!-- fallForwardDistance 单独控制下落前向滑行距离，不随飞机速度放大。 -->
+  <!-- 通用效果只在父定义配置；子定义用 troopDropPawns 单独指定兵种和总人数。 -->
+  <DMS_Legion.GroundSupport.AerialSupportTypeDef ParentName="DMSL_BlackCurtainDropBase">
+    <defName>DMSL_BlackCurtain_GuardianSquad</defName>
+    <label>黑幕：近卫班</label>
+    <description>LRST-20“黑幕”近地掠过，从机体两侧投放近卫班，机兵硬着陆后展开行动。</description>
+    <troopDropPawns Inherit="False">
+      <li>
+        <kind>DMSL_Mech_Guardian</kind>
+        <count>10</count>
+      </li>
+    </troopDropPawns>
+  </DMS_Legion.GroundSupport.AerialSupportTypeDef>
+  <DMS_Legion.GroundSupport.AerialSupportTypeDef ParentName="DMSL_BlackCurtainDropBase">
+    <defName>DMSL_BlackCurtain_CommandoSquad</defName>
+    <label>黑幕：机动射手班</label>
+    <description>LRST-20“黑幕”近地掠过，从机体两侧投放机动射手班，机兵硬着陆后展开行动。</description>
+    <troopDropPawns Inherit="False">
+      <li>
+        <kind>DMSL_Mech_Commandos</kind>
+        <count>10</count>
+      </li>
+    </troopDropPawns>
+  </DMS_Legion.GroundSupport.AerialSupportTypeDef>
+  <DMS_Legion.GroundSupport.AerialSupportTypeDef ParentName="DMSL_BlackCurtainDropBase">
+    <defName>DMSL_BlackCurtain_UnknownHeavy</defName>
+    <label>黑幕：未知机兵重装组</label>
+    <description>LRST-20“黑幕”近地掠过，从机体两侧投放未知机兵重装组，机兵硬着陆后展开行动。</description>
+    <troopDropPawns Inherit="False">
+      <li>
+        <kind>DMSL_Mech_Guardian</kind>
+        <count>5</count>
+      </li>
+      <li>
+        <kind>DMS_Mech_Protector</kind>
+        <count>5</count>
+      </li>
+      <li>
+        <kind>DMSL_Mech_Shaman</kind>
+        <count>1</count>
+      </li>
+      <li MayRequire="Aoba.DeadManSwitch.AncientCorps">
+        <kind>DMSL_Mech_IronFace</kind>
+        <count>1</count>
+      </li>
+    </troopDropPawns>
+  </DMS_Legion.GroundSupport.AerialSupportTypeDef>
+  <!-- 未知机兵支援合并为单机编成；铁面机兵仅随 AncientCorps 加入。 -->
+  <DMS_Legion.GroundSupport.AerialSupportTypeDef ParentName="DMSL_BlackCurtainDropBase">
+    <defName>DMSL_BlackCurtain_UnknownCombat</defName>
+    <label>黑幕：未知机兵支援</label>
+    <description>LRST-20“黑幕”近地掠过，从机体两侧投放未知机兵支援部队。</description>
+    <flightSpeed>0.0055</flightSpeed>
+    <effectComps Inherit="False">
+      <li Class="DMS_Legion.GroundSupport.SupportEffects.CompProperties_AerialSupportEffect_TroopDrop">
+        <factionDef>DMSL_Faction_DigitalAngel</factionDef>
+        <fallingPawnDef>DMSL_PawnAerialDrop</fallingPawnDef>
+        <addHediffs><li>DMSL_Hediff_DigitalAngel</li></addHediffs>
+        <dropIntervalTicks>1</dropIntervalTicks>
+        <pawnsPerDrop>3</pawnsPerDrop>
+        <fallDurationTicks>24</fallDurationTicks>
+        <fallForwardDistance>12</fallForwardDistance>
+        <maxPawnsPerFlight>33</maxPawnsPerFlight>
+        <flightIntervalTicks>2</flightIntervalTicks>
+        <canRoofPunch>true</canRoofPunch>
+        <dropHeight>2.4</dropHeight>
+        <releaseSideOffset>1.2</releaseSideOffset>
+        <releaseRearOffset>3</releaseRearOffset>
+        <landingSideOffset>2.8</landingSideOffset>
+        <landingScatterRadius>3</landingScatterRadius>
+        <landingDustScale>1.5</landingDustScale>
+        <landingSound>DropPod_Open</landingSound>
+      </li>
+    </effectComps>
+    <troopDropPawns Inherit="False">
+      <li><kind>DMSL_Mech_Guardian</kind><count>15</count></li>
+      <li><kind>DMSL_Mech_Commandos</kind><count>10</count></li>
+      <li><kind>DMS_Mech_Protector</kind><count>5</count></li>
+      <li><kind>DMSL_Mech_Shaman</kind><count>1</count></li>
+      <li MayRequire="Aoba.DeadManSwitch.AncientCorps"><kind>DMSL_Mech_IronFace</kind><count>1</count></li>
+    </troopDropPawns>
+  </DMS_Legion.GroundSupport.AerialSupportTypeDef>
+  <!-- 电子天使战斗部队使用独立速度、载量和入场间隔。 -->
+  <DMS_Legion.GroundSupport.AerialSupportTypeDef Name="DMSL_BlackCurtainAngelCombatBase" ParentName="DMSL_BlackCurtainDropBase" Abstract="True">
+    <flightSpeed>0.0055</flightSpeed>
+    <effectComps Inherit="False">
+      <li Class="DMS_Legion.GroundSupport.SupportEffects.CompProperties_AerialSupportEffect_TroopDrop">
+        <factionDef>DMSL_Faction_DigitalAngel</factionDef>
+        <fallingPawnDef>DMSL_PawnAerialDrop</fallingPawnDef>
+        <addHediffs><li>DMSL_Hediff_DigitalAngel</li></addHediffs>
+        <dropIntervalTicks>1</dropIntervalTicks>
+        <pawnsPerDrop>3</pawnsPerDrop>
+        <fallDurationTicks>24</fallDurationTicks>
+        <fallForwardDistance>12</fallForwardDistance>
+        <maxPawnsPerFlight>24</maxPawnsPerFlight>
+        <flightIntervalTicks>20</flightIntervalTicks>
+        <canRoofPunch>true</canRoofPunch>
+        <dropHeight>2.4</dropHeight>
+        <releaseSideOffset>1.2</releaseSideOffset>
+        <releaseRearOffset>3</releaseRearOffset>
+        <landingSideOffset>2.8</landingSideOffset>
+        <landingScatterRadius>3</landingScatterRadius>
+        <landingDustScale>1.5</landingDustScale>
+        <landingSound>DropPod_Open</landingSound>
+      </li>
+    </effectComps>
+  </DMS_Legion.GroundSupport.AerialSupportTypeDef>
+  <!-- 战斗部队作为一次空投请求，按单机上限分为两架；铁面机兵仅随 AncientCorps 加入。 -->
+  <DMS_Legion.GroundSupport.AerialSupportTypeDef ParentName="DMSL_BlackCurtainAngelCombatBase">
+    <defName>DMSL_BlackCurtain_AngelCombat</defName>
+    <label>黑幕：电子天使战斗部队</label>
+    <description>LRST-20“黑幕”近地掠过，从机体两侧投放电子天使战斗部队。</description>
+    <troopDropPawns Inherit="False">
+      <li><kind>DMSL_Mech_Guardian</kind><count>18</count></li>
+      <li><kind>DMSL_Mech_Commandos</kind><count>10</count></li>
+      <li><kind>DMS_Mech_Protector</kind><count>10</count></li>
+      <li><kind>DMSL_Mech_Shaman</kind><count>4</count></li>
+      <li MayRequire="Aoba.DeadManSwitch.AncientCorps"><kind>DMSL_Mech_IronFace</kind><count>2</count></li>
+    </troopDropPawns>
+  </DMS_Legion.GroundSupport.AerialSupportTypeDef>
+  <!-- 每队各自安排落点与行为组，四队合计为原战斗编成的两倍。 -->
+  <DMS_Legion.GroundSupport.AerialSupportTypeDef ParentName="DMSL_BlackCurtainAngelCombatBase">
+    <defName>DMSL_BlackCurtain_AngelSquad</defName>
+    <label>黑幕：电子天使支援队</label>
+    <description>LRST-20“黑幕”近地掠过，从机体两侧投放电子天使支援队。</description>
+    <troopDropPawns Inherit="False">
+      <li><kind>DMSL_Mech_Guardian</kind><count>9</count></li>
+      <li><kind>DMSL_Mech_Commandos</kind><count>5</count></li>
+      <li><kind>DMS_Mech_Protector</kind><count>5</count></li>
+      <li><kind>DMSL_Mech_Shaman</kind><count>2</count></li>
+      <li MayRequire="Aoba.DeadManSwitch.AncientCorps"><kind>DMSL_Mech_IronFace</kind><count>1</count></li>
+    </troopDropPawns>
+  </DMS_Legion.GroundSupport.AerialSupportTypeDef>
+  <DMS_Legion.GroundSupport.AerialSupportTypeDef ParentName="DMSL_BlackCurtainDropBase">
+    <defName>DMSL_BlackCurtain_AngelGuardian</defName>
+    <label>黑幕：电子天使近卫组</label>
+    <description>LRST-20“黑幕”近地掠过，从机体两侧投放电子天使近卫组，机兵硬着陆后展开行动。</description>
+    <troopDropPawns Inherit="False">
+      <li>
+        <kind>DMSL_Mech_Guardian</kind>
+        <count>12</count>
+      </li>
+    </troopDropPawns>
+  </DMS_Legion.GroundSupport.AerialSupportTypeDef>
+  <DMS_Legion.GroundSupport.AerialSupportTypeDef ParentName="DMSL_BlackCurtainDropBase">
+    <defName>DMSL_BlackCurtain_AngelMixed</defName>
+    <label>黑幕：电子天使混合组</label>
+    <description>LRST-20“黑幕”近地掠过，从机体两侧投放电子天使混合组，机兵硬着陆后展开行动。</description>
+    <troopDropPawns Inherit="False">
+      <li>
+        <kind>DMSL_Mech_Guardian</kind>
+        <count>11</count>
+      </li>
+      <li>
+        <kind>DMSL_Mech_Shaman</kind>
+        <count>1</count>
+      </li>
+    </troopDropPawns>
+  </DMS_Legion.GroundSupport.AerialSupportTypeDef>
+  <DMS_Legion.GroundSupport.AerialSupportTypeDef ParentName="DMSL_BlackCurtainDropBase">
+    <defName>DMSL_BlackCurtain_AngelRifle</defName>
+    <label>黑幕：电子天使射击组</label>
+    <description>LRST-20“黑幕”近地掠过，从机体两侧投放电子天使射击组，机兵硬着陆后展开行动。</description>
+    <troopDropPawns Inherit="False">
+      <li>
+        <kind>DMSL_Mech_Commandos</kind>
+        <count>10</count>
+      </li>
+      <li>
+        <kind>DMSL_Mech_Shaman</kind>
+        <count>2</count>
+      </li>
+    </troopDropPawns>
+  </DMS_Legion.GroundSupport.AerialSupportTypeDef>
+  <DMS_Legion.GroundSupport.AerialSupportTypeDef ParentName="DMSL_BlackCurtainDropBase">
+    <defName>DMSL_BlackCurtain_AngelHeavy</defName>
+    <label>黑幕：电子天使重装组</label>
+    <description>LRST-20“黑幕”近地掠过，从机体两侧投放电子天使重装组，机兵硬着陆后展开行动。</description>
+    <troopDropPawns Inherit="False">
+      <li>
+        <kind>DMS_Mech_Protector</kind>
+        <count>10</count>
+      </li>
+      <li>
+        <kind>DMSL_Mech_Shaman</kind>
+        <count>1</count>
+      </li>
+    </troopDropPawns>
+  </DMS_Legion.GroundSupport.AerialSupportTypeDef>
+  <DMS_Legion.GroundSupport.AerialSupportTypeDef ParentName="DMSL_BlackCurtainDropBase" MayRequire="Aoba.DeadManSwitch.AncientCorps">
+    <defName>DMSL_BlackCurtain_AngelIron</defName>
+    <label>黑幕：电子天使铁面组</label>
+    <description>LRST-20“黑幕”近地掠过，从机体两侧投放电子天使铁面组，机兵硬着陆后展开行动。</description>
+    <troopDropPawns Inherit="False">
+      <li>
+        <kind>DMSL_Mech_IronFace</kind>
+        <count>3</count>
+      </li>
+    </troopDropPawns>
+  </DMS_Legion.GroundSupport.AerialSupportTypeDef>
+  <DMS_Legion.GroundSupport.AerialSupportTypeDef ParentName="DMSL_BlackCurtainDropBase">
+    <defName>DMSL_BlackCurtain_Doctor</defName>
+    <label>黑幕：电子天使医护框架</label>
+    <description>LRST-20“黑幕”近地掠过，从机体两侧投放电子天使医护框架，机兵硬着陆后展开行动。</description>
+    <troopDropPawns Inherit="False">
+      <li>
+        <kind>DMSL_Mech_DoctorFrame</kind>
+        <count>1</count>
+      </li>
+    </troopDropPawns>
+  </DMS_Legion.GroundSupport.AerialSupportTypeDef>
+</Defs>

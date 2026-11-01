@@ -55,6 +55,12 @@ namespace DMS_Legion.GroundSupport
         /// </summary>
         public float flightSpeed = 0.05f;
 
+        /// <summary>独立的空投编成；允许子定义只覆盖兵种和人数，通用效果由父定义提供。</summary>
+        public List<DMS_Legion.GroundSupport.SupportEffects.AerialTroopEntry>? troopDropPawns;
+
+        /// <summary>飞行与投放计划共用的实际速度，单位为格/tick。</summary>
+        public float FlightSpeedCellsPerTick => flightSpeed * 250f;
+
 
         /// <summary>
         /// 使用此支援类型后的冷却时间（tick数）

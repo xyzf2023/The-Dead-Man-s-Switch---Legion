@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <DMSL_AerialTroopDrop_NoFaction>No faction is available for the troop drop.</DMSL_AerialTroopDrop_NoFaction>
+  <DMSL_AerialTroopDrop_InvalidPassengers>All troops must belong to the same faction, be unspawned, and not be held by another container.</DMSL_AerialTroopDrop_InvalidPassengers>
+  <DMSL_AerialTroopDrop_NoLandingCells>There are not enough safe landing spots in the drop zone. Please choose a more open area.</DMSL_AerialTroopDrop_NoLandingCells>
+</LanguageData>

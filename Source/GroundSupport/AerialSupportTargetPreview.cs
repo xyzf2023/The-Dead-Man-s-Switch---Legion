@@ -25,6 +25,7 @@ namespace DMS_Legion.GroundSupport
                     case CompProperties_AerialSupportEffect_FirefoamRipple p: current = p.maxRadius; break;
                     case CompProperties_AerialSupportEffect_Smoke p: current = p.smokeRadius; break;
                     case CompProperties_AerialSupportEffect_ToxGas p: current = p.gasRadius; break;
+                    case CompProperties_AerialSupportEffect_TroopDrop p: current = p.landingSideOffset + p.landingScatterRadius; break;
                     case CompProperties_AerialSupportEffect_DestroyArea p: current = p.radius; break;
                     case CompProperties_AerialSupportEffect_PolluteArea p: current = p.maxRadius; break;
                 }
@@ -49,6 +50,18 @@ namespace DMS_Legion.GroundSupport
             if (type.effectComps == null) return;
             foreach (var props in type.effectComps)
             {
+                if (props is CompProperties_AerialSupportEffect_TroopDrop troops)
+                {
+                    Vector3 forward = (hover - selected[0]).ToVector3().normalized;
+                    Vector3 side = new Vector3(forward.z, 0f, -forward.x) * troops.landingSideOffset;
+                    foreach (float sign in new[] { -1f, 1f })
+                    {
+                        var first = (selected[0].ToVector3Shifted() + side * sign).ToIntVec3();
+                        var last = (hover.ToVector3Shifted() + side * sign).ToIntVec3();
+                        Line(first, last, SimpleColor.Cyan, 0.2f);
+                    }
+                    continue;
+                }
                 if (!(props is CompProperties_AerialSupportEffect_CustomLineBombing bombs)) continue;
                 int count = Math.Max(1, bombs.explosionCount), visible = Math.Min(count, 128);
                 for (int i = 0; i < visible; i++)

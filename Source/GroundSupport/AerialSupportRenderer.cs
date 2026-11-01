@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using RimWorld;
 using UnityEngine;
@@ -13,7 +14,7 @@ namespace DMS_Legion.GroundSupport
     /// <summary>
     /// 空中支援渲染器，专门负责飞机贴图的渲染、到达通知和组件协调
     /// </summary>
-    public class AerialSupportRenderer : MapComponent
+    public class AerialSupportRenderer : MapComponent, IThingHolder
     {
         private List<AircraftFlight> activeFlights = new List<AircraftFlight>();
         private List<BombingSequence> activeBombingSequences = new List<BombingSequence>();
@@ -32,6 +33,20 @@ namespace DMS_Legion.GroundSupport
         public AerialSupportRenderer(Map map) : base(map)
         {
             // 效果执行现在由组件直接处理
+        }
+
+        public IThingHolder ParentHolder => map;
+        public ThingOwner GetDirectlyHeldThings() => null!;
+        public void GetChildHolders(List<IThingHolder> children)
+        {
+            foreach (var flight in activeFlights) children.Add(flight);
+        }
+
+        internal void PrepareTroopsForMapRemoval()
+        {
+            foreach (var flight in activeFlights) flight.TryReleaseContents();
+            foreach (var thing in map.listerThings.AllThings.ToArray())
+                if (thing is PawnAerialDrop drop) drop.Destroy();
         }
 
         /// <summary>
@@ -56,7 +71,7 @@ namespace DMS_Legion.GroundSupport
                 // 清理明显无效的对象（比如null引用或损坏的数据）
                 activeFlights ??= new List<AircraftFlight>();
                 activeBombingSequences ??= new List<BombingSequence>();
-                activeFlights.RemoveAll(flight => flight == null || flight.supportType == null);
+                activeFlights.RemoveAll(flight => flight == null || (flight.supportType == null && flight.TryReleaseContents()));
                 activeBombingSequences.RemoveAll(seq => seq == null);
                 foreach (var flight in activeFlights) flight.BindOwner(this);
                 foreach (var sequence in activeBombingSequences) sequence.BindOwner(map);
@@ -74,7 +89,7 @@ namespace DMS_Legion.GroundSupport
             for (int i = count - 1; i >= 0; i--)
             {
                 activeFlights[i].BindOwner(this);
-                if (activeFlights[i].Tick()) activeFlights.RemoveAt(i);
+                if (activeFlights[i].Tick() && activeFlights[i].TryReleaseContents()) activeFlights.RemoveAt(i);
             }
 
             // 更新所有轰炸序列
@@ -564,15 +579,13 @@ namespace DMS_Legion.GroundSupport
     /// - 到达目标点时执行一次性效果
     /// - 支持尾气等视觉效果
     /// </summary>
-    public class AircraftFlight : IExposable
+    public class AircraftFlight : IExposable, IThingHolder
     {
         public Vector3 startPos;
         public Vector3 endPos;
         protected Vector3 direction;
         protected float distance;
         public float progress;
-        // 共享 XML 沿用旧的进度配置，按 250 格航线换算为每 Tick 格数。
-        private const float FlightSpeedReferenceDistance = 250f;
         public AerialSupportTypeDef? supportType;
         public AerialSupportRenderer? renderer;
         public bool targetReached;
@@ -581,9 +594,14 @@ namespace DMS_Legion.GroundSupport
         public string? sourceTag;
 
         public void BindOwner(AerialSupportRenderer owner) => renderer = owner;
+        public IThingHolder? ParentHolder => renderer;
+        public ThingOwner GetDirectlyHeldThings() => null!;
+        public virtual void GetChildHolders(List<IThingHolder> children) { }
+        public virtual bool TryReleaseContents() => true;
+        public Vector3 FlightDirection => direction;
         protected void AdvanceProgress()
         {
-            progress += distance < 0.001f ? 1f : supportType!.flightSpeed * FlightSpeedReferenceDistance / distance;
+            progress += distance < 0.001f ? 1f : supportType!.FlightSpeedCellsPerTick / distance;
         }
         protected bool soundPlayed;
         protected int startDrawFrame; // 开始绘制时的游戏帧数，用于计算实际经过的游戏时间
@@ -999,6 +1017,41 @@ namespace DMS_Legion.GroundSupport
         private Dictionary<string, object>? legacyStates;
         private AerialSupportEffectState? currentEffectState;
 
+        public int ElapsedFlightTicks => flightTickCounter;
+        public AerialTroopDropState? TroopDropState
+        {
+            get
+            {
+                foreach (var state in effectStates)
+                    if (state.values.TryGetValue("troopDrop", out var value) && value is AerialTroopDropState drop)
+                        return drop;
+                return null;
+            }
+        }
+
+        internal void SetTroopDropState(CompProperties_AerialSupportEffect_TroopDrop props, AerialTroopDropState state)
+        {
+            SelectEffectState(supportType!.effectComps.IndexOf(props), props);
+            currentEffectState!.values["troopDrop"] = state;
+        }
+
+        internal void ExtendTroopDropPath(float margin)
+        {
+            startPos -= direction * margin;
+            endPos += direction * margin;
+            distance += margin * 2f;
+            CalculateUserLineProgressRange();
+        }
+
+        public override void GetChildHolders(List<IThingHolder> children)
+        {
+            foreach (var state in effectStates)
+                foreach (var value in state.values.Values)
+                    if (value is IThingHolder holder) children.Add(holder);
+        }
+
+        public override bool TryReleaseContents() => TroopDropState?.ReturnToWorld() ?? true;
+
         private void SelectEffectState(int index, CompProperties props)
         {
             string identity = props.GetType().FullName ?? props.GetType().Name;
@@ -1373,6 +1426,18 @@ namespace DMS_Legion.GroundSupport
                 Vector3 currentPos = startPos + direction * distance * progress;
                 currentPos.y = AltitudeLayer.MetaOverlays.AltitudeFor();
 
+                // 近地运输机的视觉高度与下降载体共用；原有支援仍使用原位置。
+                var troopDrop = TroopDropState;
+                if (troopDrop != null)
+                {
+                    Vector3 shadowPos = currentPos;
+                    shadowPos.y = AltitudeLayer.Shadows.AltitudeFor();
+                    var shadow = MaterialPool.MatFrom(supportType.aircraftTexturePath, ShaderDatabase.Transparent,
+                        new Color(0f, 0f, 0f, 0.22f));
+                    GenDraw.DrawQuad(shadow, shadowPos, Quaternion.LookRotation(direction), supportType.drawSize, null);
+                    currentPos += Vector3.forward * troopDrop.Height;
+                }
+
                 // 计算朝向（飞行方向）
                 // 保险机制：如果direction为零向量，使用默认方向
                 Vector3 safeDirection = direction;
@@ -1430,8 +1495,9 @@ namespace DMS_Legion.GroundSupport
             if (renderer?.map is Map map)
             {
                 // 检查当前位置是否在地图范围外
-                if (currentPosCheck.x < -0.5f || currentPosCheck.x > map.Size.x - 0.5f ||
-                    currentPosCheck.z < -0.5f || currentPosCheck.z > map.Size.z - 0.5f)
+                float margin = TroopDropState == null ? 0f : supportType.drawSize + 1f;
+                if (currentPosCheck.x < -0.5f - margin || currentPosCheck.x > map.Size.x - 0.5f + margin ||
+                    currentPosCheck.z < -0.5f - margin || currentPosCheck.z > map.Size.z - 0.5f + margin)
                 {
                     return true;
                 }

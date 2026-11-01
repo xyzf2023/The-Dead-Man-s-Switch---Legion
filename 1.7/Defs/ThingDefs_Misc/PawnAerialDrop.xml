@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <ThingDef ParentName="EtherealThingBase">
+    <defName>DMSL_PawnAerialDrop</defName>
+    <label>空降机兵</label>
+    <thingClass>DMS_Legion.GroundSupport.PawnAerialDrop</thingClass>
+    <category>Ethereal</category>
+    <altitudeLayer>Skyfaller</altitudeLayer>
+    <drawerType>RealtimeOnly</drawerType>
+    <tickerType>Normal</tickerType>
+    <drawOffscreen>true</drawOffscreen>
+    <useHitPoints>false</useHitPoints>
+  </ThingDef>
+</Defs>
