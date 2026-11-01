@@ -2,6 +2,8 @@ using RimWorld;
 using Verse;
 using System.Collections.Generic;
 using UnityEngine;
+using DMS_Legion.Incidents.ElectronicAngel;
+using Verse.AI.Group;
 
 namespace DMS_Legion
 {
@@ -28,6 +30,12 @@ namespace DMS_Legion
                     return true;
             }
             return false;
+        }
+
+        public override bool CanApplyOn(LocalTargetInfo target, LocalTargetInfo dest)
+        {
+            return target.Pawn != null && HasTendableBleedingWound(target.Pawn) &&
+                base.CanApplyOn(target, dest);
         }
 
         /// <summary>
@@ -73,7 +81,11 @@ namespace DMS_Legion
             }
 
             if (tendedCount > 0)
+            {
+                if (parent.pawn.GetLord()?.LordJob is LordJob_ElectronicAngelDoctor doctorJob)
+                    doctorJob.NotifyMedicalGlueTended(pawn);
                 MoteMaker.ThrowText(pawn.DrawPos, pawn.Map, "NumWoundsTended".Translate(tendedCount), 3.65f);
+            }
             FleckMaker.AttachedOverlay(pawn, FleckDefOf.FlashHollow, Vector3.zero, 1.5f);
         }
     }

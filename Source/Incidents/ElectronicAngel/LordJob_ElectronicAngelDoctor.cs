@@ -176,10 +176,14 @@ namespace DMS_Legion.Incidents.ElectronicAngel
                 return false;
 
             ability.QueueCastingJob(best, LocalTargetInfo.Invalid);
-            // 标记该目标已使用过医疗胶水，本次支援不再对其重复施放
-            treatedByMedicalGlue.Add(best.thingIDNumber);
             lastMedicalWorkTick = now;
             return true;
+        }
+
+        internal void NotifyMedicalGlueTended(Pawn patient)
+        {
+            if (!treatedByMedicalGlue.Contains(patient.thingIDNumber))
+                treatedByMedicalGlue.Add(patient.thingIDNumber);
         }
 
         // 已移除将殖民者搬运至床上的逻辑，避免与床位/阵营等复杂条件产生额外冲突。
@@ -197,6 +201,9 @@ namespace DMS_Legion.Incidents.ElectronicAngel
                     continue;
                 // 简化 GoodLayingStatusForTend：人形需在床上，非人形不站立
                 if (patient.RaceProps.Humanlike && !patient.InBed())
+                    continue;
+                PathEndMode pathEndMode = patient.InBed() ? PathEndMode.InteractionCell : PathEndMode.ClosestTouch;
+                if (!doctor.CanReach(patient, pathEndMode, Danger.Deadly))
                     continue;
                 if (!doctor.CanReserve(patient, 1, -1, null, false))
                     continue;
