@@ -35,95 +35,108 @@ namespace DMS_Legion.Incidents.ElectronicAngel
             int teamCount = config.waves.Sum(w => w.count);
             List<IntVec3> combatCenters = ElectronicAngelDropPlacement.FindCenters(map, teamCount);
             IntVec3 combatSpot = combatCenters.Count > 0 ? combatCenters[0] : IntVec3.Invalid;
-            IntVec3 doctorSpot = TryFindDoctorDropSpot(map, combatSpot);
-            bool canDropDoctor = doctorSpot.IsValid &&
-                AerialTroopDropUtility.IsGoodDropSpotAllowWaterAndVacuum(doctorSpot, map, canRoofPunch: true);
-            // 战斗中心不可用时仍以医护落点为中心尝试投送，避免漏掉附近可用区域。
-            if (!combatSpot.IsValid && canDropDoctor)
+            var patients = map.mapPawns.FreeColonistsSpawned.Where(p => p.Downed && !p.Dead).ToList();
+            var medicalDrops = new List<(Pawn patient, IntVec3 spot)>();
+            var reservedMedicalCells = new HashSet<IntVec3>();
+            foreach (Pawn patient in patients)
             {
-                combatSpot = doctorSpot;
+                if (!TryFindDoctorSpotNear(patient.Position, map, reservedMedicalCells, out IntVec3 spot))
+                {
+                    Log.Warning($"[DMS_Legion] 无法在 {patient.LabelShort} 附近找到医护空投落点。");
+                    continue;
+                }
+                reservedMedicalCells.Add(spot);
+                medicalDrops.Add((patient, spot));
+            }
+            // 战斗中心不可用时仍以医护落点为中心尝试投送，避免漏掉附近可用区域。
+            if (!combatSpot.IsValid && medicalDrops.Count > 0)
+            {
+                combatSpot = medicalDrops[0].spot;
                 combatCenters.Add(combatSpot);
             }
 
-            Pawn? doctor = null;
-            Lord? medicalLord = null;
-            ActiveTransporterInfo? pod = null;
-            bool accepted = false;
             bool combatQueued = false;
-            bool doctorDelivered = false;
             try
             {
-                // 没有医护落点时不创建医护；不能因此阻止有落点的战斗部队。
-                if (canDropDoctor)
-                {
-                    var doctorKind = DefDatabase<PawnKindDef>.GetNamedSilentFail("DMSL_Mech_DoctorFrame");
-                    var angelHediff = DefDatabase<HediffDef>.GetNamedSilentFail("DMSL_Hediff_DigitalAngel");
-                    if (doctorKind == null || angelHediff == null) return false;
-                    doctor = PawnGenerator.GeneratePawn(doctorKind, faction);
-                    doctor.health.AddHediff(angelHediff);
-                    medicalLord = LordMaker.MakeNewLord(faction, new LordJob_ElectronicAngelDoctor(), map,
-                        new List<Pawn> { doctor });
-                    pod = new ActiveTransporterInfo { openDelay = 110, leaveSlag = false };
-                    if (!pod.innerContainer.TryAdd(doctor)) throw new InvalidOperationException("医护框架无法装入空投仓");
-                }
-
                 if (combatSpot.IsValid)
                 {
                     if (!TryQueueCombatTeams(config, combatCenters, map, faction, out var reason, out var queuedSpot))
-                    {
                         Log.Warning("[DMS_Legion] 电子天使空投未受理：" + reason.Translate());
-                        return false;
+                    else
+                    {
+                        combatQueued = reason != "DMSL_AerialTroopDrop_NoLandingCells";
+                        if (queuedSpot.IsValid) combatSpot = queuedSpot;
                     }
-                    combatQueued = reason != "DMSL_AerialTroopDrop_NoLandingCells";
-                    if (queuedSpot.IsValid) combatSpot = queuedSpot;
-                }
-                accepted = true;
-                if (pod != null)
-                {
-                    DropPodUtility.MakeDropPodAt(doctorSpot, map, pod, faction);
-                    doctorDelivered = true;
                 }
             }
             catch (Exception ex)
             {
-                Log.Error("[DMS_Legion] 电子天使医护空投异常：" + ex);
-                if (!accepted) return false;
-                // 飞机已受理后不可让事件重试；若原版尚未接管医护，则在落点附近直接安置。
-                if (doctor != null && !doctor.Spawned && doctor.MapHeld != map)
-                {
-                    pod?.innerContainer.Remove(doctor);
-                    if (!GenPlace.TryPlaceThing(doctor, doctorSpot, map, ThingPlaceMode.Near))
-                    {
-                        if (medicalLord != null) map.lordManager.RemoveLord(medicalLord);
-                        medicalLord = null;
-                        if (!Find.WorldPawns.Contains(doctor))
-                            Find.WorldPawns.PassToWorld(doctor, PawnDiscardDecideMode.KeepForever);
-                        Log.Error("[DMS_Legion] 医护框架无法入场，已交还世界系统。");
-                    }
-                }
-                doctorDelivered = doctor != null && (doctor.Spawned || doctor.MapHeld == map);
+                // 飞机可能已经交接给支援系统，不能因此重试整个事件。
+                Log.Error("[DMS_Legion] 电子天使战斗部队投送异常：" + ex);
             }
-            finally
+
+            int delivered = 0;
+            foreach (var (patient, spot) in medicalDrops)
             {
-                if (!accepted)
-                {
-                    if (doctor != null) pod?.innerContainer.Remove(doctor);
-                    if (medicalLord != null) map.lordManager.RemoveLord(medicalLord);
-                    if (doctor != null && !doctor.Destroyed && !doctor.Spawned && !Find.WorldPawns.Contains(doctor))
-                        Find.WorldPawns.PassToWorld(doctor, PawnDiscardDecideMode.Discard);
-                }
+                if (TryDropDoctor(map, faction, patient, spot)) delivered++;
             }
             if (combatQueued)
             {
-                if (!canDropDoctor)
-                    Log.Warning("[DMS_Legion] 电子天使医护框架没有可用落点，未投送医护框架。");
                 SendStandardLetter(def.letterLabel, def.letterText, def.letterDef, parms, new TargetInfo(combatSpot, map));
             }
-            else if (doctorDelivered)
+            else if (delivered > 0)
                 Log.Warning("[DMS_Legion] 电子天使战斗部队没有可用落点，仅投送医护框架。");
             else
                 Log.Warning("[DMS_Legion] 电子天使支援没有可用落点，未投送机兵。");
             return true;
+        }
+
+        private static bool TryDropDoctor(Map map, Faction faction, Pawn patient, IntVec3 spot)
+        {
+            Pawn? doctor = null;
+            Lord? medicalLord = null;
+            ActiveTransporterInfo? pod = null;
+            try
+            {
+                var doctorKind = DefDatabase<PawnKindDef>.GetNamedSilentFail("DMSL_Mech_DoctorFrame");
+                var angelHediff = DefDatabase<HediffDef>.GetNamedSilentFail("DMSL_Hediff_DigitalAngel");
+                if (doctorKind == null || angelHediff == null || ThingDefOf.HemogenPack == null)
+                    throw new InvalidOperationException("医护框架、健康状态或血袋定义缺失");
+                doctor = PawnGenerator.GeneratePawn(doctorKind, faction);
+                doctor.health.AddHediff(angelHediff);
+                if (doctor.inventory == null) throw new InvalidOperationException("医护框架没有物品栏");
+                AddSupply(doctor, ThingDefOf.HemogenPack, 2);
+                AddSupply(doctor, ThingDefOf.MealSurvivalPack, 1);
+                AddSupply(doctor, ThingDefOf.MedicineUltratech, 3);
+                medicalLord = LordMaker.MakeNewLord(faction, new LordJob_ElectronicAngelDoctor(patient), map,
+                    new List<Pawn> { doctor });
+                pod = new ActiveTransporterInfo { openDelay = 110, leaveSlag = false };
+                if (!pod.innerContainer.TryAdd(doctor)) throw new InvalidOperationException("医护框架无法装入空投仓");
+                DropPodUtility.MakeDropPodAt(spot, map, pod, faction);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"[DMS_Legion] {patient.LabelShort} 的医护空投异常：{ex}");
+                // 原版若已接管空投仓，不能取回 Pawn 或重复生成。
+                if (doctor != null && (doctor.Spawned || doctor.MapHeld == map)) return true;
+                if (doctor != null && pod?.innerContainer.Contains(doctor) == true)
+                    pod.innerContainer.Remove(doctor);
+                if (medicalLord != null) map.lordManager.RemoveLord(medicalLord);
+                if (doctor != null && !doctor.Destroyed && !doctor.Spawned &&
+                    doctor.holdingOwner == null && !Find.WorldPawns.Contains(doctor))
+                    Find.WorldPawns.PassToWorld(doctor, PawnDiscardDecideMode.Discard);
+                return false;
+            }
+        }
+
+        private static void AddSupply(Pawn doctor, ThingDef def, int count)
+        {
+            Thing item = ThingMaker.MakeThing(def);
+            item.stackCount = count;
+            if (doctor.inventory.innerContainer.TryAdd(item, canMergeWithExistingStacks: false)) return;
+            if (!item.Destroyed && item.holdingOwner == null) item.Destroy();
+            throw new InvalidOperationException($"医护框架无法携带 {def.defName}");
         }
 
         /// <summary>每队独立索敌和驻留，同一次请求共享投放落点预留。</summary>
@@ -201,28 +214,8 @@ namespace DMS_Legion.Incidents.ElectronicAngel
             return result;
         }
 
-        private static IntVec3 TryFindDoctorDropSpot(Map map, IntVec3 combatDropSpot)
-        {
-            // 优先靠近倒地的玩家殖民者
-            var downedColonists = map.mapPawns.FreeColonistsSpawned
-                .Where(p => p.Downed)
-                .ToList();
-            if (downedColonists.Count > 0)
-            {
-                Pawn center = downedColonists.RandomElement();
-                if (TryFindDoctorSpotNear(center.Position, map, out IntVec3 result))
-                    return result;
-            }
-
-            // 无倒地殖民者时，退化为靠近基地中心或战斗落点
-            IntVec3 centerPos = map.Center;
-            if (!TryFindDoctorSpotNear(centerPos, map, out IntVec3 nearBase))
-                return combatDropSpot;
-            return nearBase;
-        }
-
         /// <summary>沿用原版同室优先与可达性搜索，允许可通行水域和真空地形。</summary>
-        private static bool TryFindDoctorSpotNear(IntVec3 center, Map map, out IntVec3 result)
+        private static bool TryFindDoctorSpotNear(IntVec3 center, Map map, HashSet<IntVec3> reservedCells, out IntVec3 result)
         {
             Room centerRoom = center.GetRoom(map);
             if (centerRoom != null && !centerRoom.PsychologicallyOutdoors)
@@ -234,7 +227,7 @@ namespace DMS_Legion.Incidents.ElectronicAngel
             return TryFindCell(Valid, out result);
 
             bool Valid(IntVec3 cell)
-                => AerialTroopDropUtility.IsGoodDropSpotAllowWaterAndVacuum(cell, map, canRoofPunch: true) &&
+                => !reservedCells.Contains(cell) && AerialTroopDropUtility.CanLandAt(cell, map, canRoofPunch: true) &&
                     map.reachability.CanReach(center, cell, PathEndMode.OnCell, TraverseMode.PassDoors, Danger.Deadly);
 
             bool TryFindCell(Predicate<IntVec3> validator, out IntVec3 cell)
