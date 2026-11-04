@@ -5,6 +5,22 @@ using Verse;
 
 namespace DMS_Legion
 {
+    /// <summary>原版工作菜单可让机械体选择自身维修，禁止这一危险目标。</summary>
+    [HarmonyPatch(typeof(WorkGiver_RepairMech), nameof(WorkGiver_RepairMech.HasJobOnThing))]
+    internal static class Patch_WorkGiver_RepairMech_NoSelfRepair
+    {
+        static bool Prefix(Pawn pawn, Thing t, ref bool __result)
+        {
+            if (pawn != null && pawn == t && pawn.RaceProps.IsMechanoid)
+            {
+                __result = false;
+                return false;
+            }
+
+            return true;
+        }
+    }
+
     /// <summary>
     /// 作用：使带 CompMechCommanderMarker 的 Commander 满足「应是机械师」判定。
     /// 原版 ShouldBeMechanitor 仅对「玩家方 + 有机械链接植入」返回 true；本补丁在返回 false 时，

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Patch>
+  <!-- 1.7 使用独立的自修任务，允许维修指定能力选择施放者。 -->
+  <Operation Class="PatchOperationReplace">
+    <xpath>Defs/AbilityDef[defName="DMSL_Ability_RepairDesignate"]/verbProperties/targetParams/canTargetSelf</xpath>
+    <value>
+      <canTargetSelf>True</canTargetSelf>
+    </value>
+  </Operation>
+</Patch>
