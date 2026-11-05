@@ -42,20 +42,20 @@ namespace DMS_Legion
         /// </summary>
         public void Schedule(PlanetTile targetTile)
         {
-            Schedule(targetTile.tileId);
-        }
-
-        public void Schedule(int targetTileId)
-        {
             int remainingTicks = Rand.Range(300, 901);
             pendingRecons.Add(new PendingRecon
             {
-                targetTileId = targetTileId,
+                targetTile = targetTile,
                 remainingTicks = remainingTicks
             });
 
             int seconds = Mathf.CeilToInt(remainingTicks / 60f);
             Messages.Message("DMSL_Comms_ReconEtaMessage".Translate(seconds), MessageTypeDefOf.NeutralEvent);
+        }
+
+        public void Schedule(int targetTileId)
+        {
+            Schedule(new PlanetTile(targetTileId));
         }
 
         public override void GameComponentTick()
@@ -75,13 +75,13 @@ namespace DMS_Legion
                 }
 
                 pendingRecons.RemoveAt(i);
-                ExecuteRecon(entry.targetTileId);
+                ExecuteRecon(entry.targetTile);
             }
         }
 
-        private static void ExecuteRecon(int targetTileId)
+        private static void ExecuteRecon(PlanetTile targetTile)
         {
-            MapParent? mapParent = Find.WorldObjects.MapParentAt(targetTileId);
+            MapParent? mapParent = Find.WorldObjects.MapParentAt(targetTile);
             if (mapParent == null)
             {
                 Log.Error("[DMS_Legion] CommsReconPendingComponent 目标地点没有可生成地图的世界对象。");
@@ -140,17 +140,25 @@ namespace DMS_Legion
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
             {
                 pendingRecons ??= new List<PendingRecon>();
+                pendingRecons.RemoveAll(entry => !entry.targetTile.Valid);
             }
         }
 
         private struct PendingRecon : IExposable
         {
-            public int targetTileId;
+            public PlanetTile targetTile;
             public int remainingTicks;
 
             public void ExposeData()
             {
-                Scribe_Values.Look(ref targetTileId, "targetTileId");
+                Scribe_Values.Look(ref targetTile, "targetTile", PlanetTile.Invalid);
+                if (Scribe.mode == LoadSaveMode.LoadingVars && !targetTile.Valid)
+                {
+                    // 旧队列只有地表地块编号；新请求保留完整世界层信息。
+                    int legacyTileId = -1;
+                    Scribe_Values.Look(ref legacyTileId, "targetTileId", -1);
+                    targetTile = new PlanetTile(legacyTileId);
+                }
                 Scribe_Values.Look(ref remainingTicks, "remainingTicks");
             }
         }

@@ -61,7 +61,7 @@ namespace DMS_Legion
             }
 
             Find.WorldTargeter.StopTargeting();
-            CommsReconPendingComponent.Instance?.Schedule(target.Tile.tileId);
+            CommsReconPendingComponent.Instance?.Schedule(target.Tile);
             return true;
         }
 
