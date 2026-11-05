@@ -15,6 +15,21 @@ namespace DMS_Legion
 
         private IntVec3 CenterCell => job.targetA.Cell;
 
+        public override void ExposeData()
+        {
+            base.ExposeData();
+            Scribe_Values.Look(ref _workDone, "workDone", 0f);
+            Scribe_Values.Look(ref _portionYieldPct, "portionYieldPct", 0f);
+            if (Scribe.mode == LoadSaveMode.PostLoadInit
+                && (!float.IsFinite(_workDone) || _workDone < 0f || _workDone >= WorkPerPortion
+                    || !float.IsFinite(_portionYieldPct) || _portionYieldPct < 0f))
+            {
+                // 旧档缺失字段默认从零开始；损坏的成对进度不可参与下一轮产出。
+                _workDone = 0f;
+                _portionYieldPct = 0f;
+            }
+        }
+
         public override bool TryMakePreToilReservations(bool errorOnFailed)
         {
             if (!pawn.CanReserve(CenterCell, 1, -1, null, false))
