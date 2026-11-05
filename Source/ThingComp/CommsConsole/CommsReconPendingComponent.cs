@@ -42,6 +42,15 @@ namespace DMS_Legion
         /// </summary>
         public void Schedule(PlanetTile targetTile)
         {
+            TrySchedule(targetTile);
+        }
+
+        public bool TrySchedule(PlanetTile targetTile)
+        {
+            if (!targetTile.Valid || Find.WorldObjects.MapParentAt(targetTile)?.def?.canHaveMap != true ||
+                DefDatabase<AerialSupportTypeDef>.GetNamedSilentFail(ArmyReconDefName) == null)
+                return false;
+
             int remainingTicks = Rand.Range(300, 901);
             pendingRecons.Add(new PendingRecon
             {
@@ -51,6 +60,7 @@ namespace DMS_Legion
 
             int seconds = Mathf.CeilToInt(remainingTicks / 60f);
             Messages.Message("DMSL_Comms_ReconEtaMessage".Translate(seconds), MessageTypeDefOf.NeutralEvent);
+            return true;
         }
 
         public void Schedule(int targetTileId)
