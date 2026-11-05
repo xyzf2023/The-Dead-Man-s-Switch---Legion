@@ -1,4 +1,7 @@
 using System.Collections.Generic;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using HarmonyLib;
 using RimWorld;
 using Verse;
 using Verse.AI;
@@ -237,8 +240,59 @@ namespace DMS_Legion
                 return false;
             }
 
-            JobDef dmsRepairJobDef = DefDatabase<JobDef>.GetNamedSilentFail(DMSLRepairJobDefName);
-            foreach (ReservationManager.Reservation reservation in reservationManager.ReservationsReadOnly)
+            return MechRepairReservationCache.For(reservationManager).IsBeingRepaired(pawn, reservationManager);
+        }
+    }
+
+    /// <summary>同一地图、同一 tick 内复用执行者检查；预约变更立即失效，变更过程中的重入直接查实时表。</summary>
+    internal sealed class MechRepairReservationCache
+    {
+        private static readonly ConditionalWeakTable<ReservationManager, MechRepairReservationCache> caches =
+            new ConditionalWeakTable<ReservationManager, MechRepairReservationCache>();
+
+        private readonly Dictionary<Pawn, bool> results = new Dictionary<Pawn, bool>();
+        private int cachedTick = -1;
+        private int mutationDepth;
+
+        internal static MechRepairReservationCache For(ReservationManager manager) =>
+            caches.GetValue(manager, static _ => new MechRepairReservationCache());
+
+        internal bool IsBeingRepaired(Pawn pawn, ReservationManager manager)
+        {
+            if (mutationDepth > 0 || Scribe.mode != LoadSaveMode.Inactive)
+                return Scan(pawn, manager);
+
+            int tick = Find.TickManager.TicksGame;
+            if (cachedTick != tick)
+            {
+                results.Clear();
+                cachedTick = tick;
+            }
+
+            if (!results.TryGetValue(pawn, out bool result))
+            {
+                result = Scan(pawn, manager);
+                results.Add(pawn, result);
+            }
+            return result;
+        }
+
+        internal void BeginMutation()
+        {
+            mutationDepth++;
+            results.Clear();
+        }
+
+        internal void EndMutation()
+        {
+            mutationDepth--;
+            results.Clear();
+        }
+
+        private static bool Scan(Pawn pawn, ReservationManager manager)
+        {
+            JobDef dmsRepairJobDef = DefDatabase<JobDef>.GetNamedSilentFail(WorkGiver_MechRepairMech.DMSLRepairJobDefName);
+            foreach (ReservationManager.Reservation reservation in manager.ReservationsReadOnly)
             {
                 JobDef? reservedJobDef = reservation.Job?.def;
                 if (reservation.Target.Thing == pawn && reservedJobDef != null
@@ -251,6 +305,34 @@ namespace DMS_Legion
             }
 
             return false;
+        }
+    }
+
+    // ReleaseAll 系列不发送预约移除事件，因此覆盖原版所有增删入口；Finalizer 同时处理异常退出。
+    [HarmonyPatch]
+    internal static class MechRepairReservationsChangedPatch
+    {
+        private static IEnumerable<MethodBase> TargetMethods()
+        {
+            yield return AccessTools.Method(typeof(ReservationManager), nameof(ReservationManager.Reserve));
+            yield return AccessTools.Method(typeof(ReservationManager), nameof(ReservationManager.Release));
+            yield return AccessTools.Method(typeof(ReservationManager), nameof(ReservationManager.ReleaseAllForTarget));
+            yield return AccessTools.Method(typeof(ReservationManager), nameof(ReservationManager.ReleaseClaimedBy));
+            yield return AccessTools.Method(typeof(ReservationManager), nameof(ReservationManager.ReleaseAllClaimedBy));
+            yield return AccessTools.Method(typeof(ReservationManager), nameof(ReservationManager.ExposeData));
+        }
+
+        [HarmonyPrefix]
+        private static void Prefix(ReservationManager __instance, out MechRepairReservationCache __state)
+        {
+            __state = MechRepairReservationCache.For(__instance);
+            __state.BeginMutation();
+        }
+
+        [HarmonyFinalizer]
+        private static void Finalizer(MechRepairReservationCache? __state)
+        {
+            __state?.EndMutation();
         }
     }
 }
