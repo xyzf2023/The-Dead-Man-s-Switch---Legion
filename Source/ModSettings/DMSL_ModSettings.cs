@@ -64,6 +64,8 @@ namespace DMS_Legion
 
         // AssetBundle字体缓存（避免重复加载）
         private static Font? _assetBundleFontCache = null;
+        // 失败也缓存，避免回退字体时每次 GUI 绘制都扫描目录并重试资源包。
+        private static bool _fontLoadFailed;
 
         // 字体文件目录路径（动态获取）
         private static string? _fontsDirectory;
@@ -112,9 +114,14 @@ namespace DMS_Legion
             if (_fontCache.TryGetValue(cacheKey, out Font? cachedFont) && cachedFont != null)
                 return cachedFont;
 
+            if (_fontLoadFailed)
+                return null;
+
             Font? font = LoadModFont();
             if (font != null)
                 _fontCache[cacheKey] = font;
+            else
+                _fontLoadFailed = true;
             return font;
         }
 
@@ -225,6 +232,7 @@ namespace DMS_Legion
             }
             _fontCache.Clear();
             _assetBundleFontCache = null;
+            _fontLoadFailed = false;
         }
 
         /// <summary>
