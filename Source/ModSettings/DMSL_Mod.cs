@@ -167,6 +167,10 @@ namespace DMS_Legion
                 settings.playNuclearStrikeAudioVisual = true;
                 settings.playIEDDetonateSound = true;
                 settings.enableDrillingBargeDeepDrill = true;
+                settings.enableElectronicAngelSupport = true;
+                settings.electronicAngelNoStorytellerLimit = false;
+                settings.enableUnknownMechSupport = true;
+                settings.unknownMechNoStorytellerLimit = false;
                 settings.enableRaphaelExtraQuest = true;
                 settings.enableDrillingBargeExperimentalWorkLogic = false;
                 settings.enableExtraStopReconOption = true;
