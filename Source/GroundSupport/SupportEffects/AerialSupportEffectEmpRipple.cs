@@ -325,6 +325,7 @@ namespace DMS_Legion.GroundSupport.SupportEffects
         private static readonly List<Thing> thingsAtCellBuffer = new List<Thing>();
 
         private readonly MaterialPropertyBlock empRingCellMatPropertyBlock = new MaterialPropertyBlock();
+        private readonly AerialSupportRingDrawCache empRingDrawCells = new AerialSupportRingDrawCache();
 
         private enum EmpRingDrawMatKind
         {
@@ -399,6 +400,7 @@ namespace DMS_Legion.GroundSupport.SupportEffects
                     pendingMechanoidStuns = new List<PendingMechanoidStun>();
                 if (processedCellIndices == null)
                     processedCellIndices = new HashSet<int>();
+                empRingDrawCells.Clear();
             }
         }
 
@@ -516,18 +518,6 @@ namespace DMS_Legion.GroundSupport.SupportEffects
                             controller.RegisterPowerSuppressed(thing, untilTick);
                     }
                 }
-            }
-        }
-
-        private float StableRandom01(IntVec3 cell, int salt)
-        {
-            unchecked
-            {
-                int h = cell.x * 73856093 ^ cell.z * 19349663 ^ center.x * 83492791 ^ center.z * 297121507 ^ salt * 1396312589;
-                h = (h << 13) ^ h;
-                h = h * (h * h * 15731 + 789221) + 961748927;
-                uint u = (uint)h;
-                return Mathf.Clamp01(u / (float)uint.MaxValue);
             }
         }
 
@@ -654,87 +644,32 @@ namespace DMS_Legion.GroundSupport.SupportEffects
             if (empRingDrawSharedMaterial == null || empRingDrawMatKind == EmpRingDrawMatKind.None)
                 return;
 
-            float drawY = AltitudeLayer.MoteOverhead.AltitudeFor();
-            float baseDrawScale = props.ringDrawScale > 0f ? props.ringDrawScale : 1f;
-
-            float minSc = props.ringCellMinScale;
-            float maxSc = props.ringCellMaxScale > minSc ? props.ringCellMaxScale : minSc;
-            float minAf = props.ringCellMinAlphaFactor;
-            float maxAf = props.ringCellMaxAlphaFactor > minAf ? props.ringCellMaxAlphaFactor : minAf;
-            float minBf = props.ringCellMinBrightnessFactor;
-            float maxBf = props.ringCellMaxBrightnessFactor > minBf ? props.ringCellMaxBrightnessFactor : minBf;
-            float pulseAmp = props.ringCellPulseAmplitude > 0f ? props.ringCellPulseAmplitude : 0.12f;
-            int ticksGame = Find.TickManager?.TicksGame ?? 0;
-            float fadeAlpha = GetFadeAlphaMultiplier();
-
-            foreach (IntVec3 cell in AerialSupportWaveUtility.AnnulusCandidates(center,
-                inner, visualRadius, mapVal.Size))
+            Color baseColor = empRingDrawMatKind == EmpRingDrawMatKind.FleckGraphic
+                ? empRingDrawFleckGraphicColor
+                : empRingDrawMatKind == EmpRingDrawMatKind.TexturePath
+                    ? new Color(props.ringColorR, props.ringColorG, props.ringColorB, props.ringAlpha)
+                    : empRingDrawSharedMaterial.color;
+            var style = new AerialSupportRingDrawStyle
             {
-                if (!cell.InBounds(mapVal))
-                    continue;
-
-                float dist = (cell - center).LengthHorizontal;
-                if (dist < inner || dist > visualRadius)
-                    continue;
-
-                float scaleFactor = Mathf.Lerp(minSc, maxSc, StableRandom01(cell, 92001));
-                float sizeMul = empRingDrawMatKind == EmpRingDrawMatKind.FleckGraphic ? empRingDrawFleckSizeAvg : 1f;
-                float finalScale = baseDrawScale * scaleFactor * sizeMul;
-
-                float alphaFactor = Mathf.Lerp(minAf, maxAf, StableRandom01(cell, 92003));
-                float brightFactor = Mathf.Lerp(minBf, maxBf, StableRandom01(cell, 92004));
-
-                float pulse = 1f;
-                if (props.ringCellSubtlePulse)
-                {
-                    float phase = StableRandom01(cell, 92002) * 100f;
-                    pulse = 1f + Mathf.Sin((ticksGame + phase) * 0.15f) * pulseAmp;
-                    pulse = Mathf.Clamp(pulse, 1f - pulseAmp, 1f + pulseAmp);
-                }
-
-                Quaternion rot = Quaternion.identity;
-                if (props.ringCellRandomRotation)
-                {
-                    float ang = StableRandom01(cell, 92000) * 360f;
-                    rot = Quaternion.AngleAxis(ang, Vector3.up);
-                }
-
-                Vector3 drawPos = cell.ToVector3Shifted();
-                drawPos.y = drawY;
-
-                Matrix4x4 matrix = Matrix4x4.TRS(drawPos, rot, new Vector3(finalScale, 1f, finalScale));
-
-                Color c;
-                switch (empRingDrawMatKind)
-                {
-                    case EmpRingDrawMatKind.FleckGraphic:
-                        c = empRingDrawFleckGraphicColor;
-                        c.r = Mathf.Clamp01(c.r * brightFactor);
-                        c.g = Mathf.Clamp01(c.g * brightFactor);
-                        c.b = Mathf.Clamp01(c.b * brightFactor);
-                        c.a = Mathf.Clamp01(c.a * props.ringAlpha * alphaFactor * pulse);
-                        break;
-                    case EmpRingDrawMatKind.TexturePath:
-                        c = new Color(props.ringColorR, props.ringColorG, props.ringColorB, props.ringAlpha);
-                        c.r = Mathf.Clamp01(c.r * brightFactor);
-                        c.g = Mathf.Clamp01(c.g * brightFactor);
-                        c.b = Mathf.Clamp01(c.b * brightFactor);
-                        c.a = Mathf.Clamp01(c.a * alphaFactor * pulse);
-                        break;
-                    default:
-                        c = empRingDrawSharedMaterial.color;
-                        c.r = Mathf.Clamp01(c.r * brightFactor);
-                        c.g = Mathf.Clamp01(c.g * brightFactor);
-                        c.b = Mathf.Clamp01(c.b * brightFactor);
-                        c.a = Mathf.Clamp01(c.a * alphaFactor * pulse);
-                        break;
-                }
-
-                c.a = Mathf.Clamp01(c.a * fadeAlpha);
-
-                empRingCellMatPropertyBlock.SetColor(ShaderPropertyIDs.Color, c);
-                Graphics.DrawMesh(MeshPool.plane10, matrix, empRingDrawSharedMaterial, 0, null, 0, empRingCellMatPropertyBlock);
-            }
+                DrawY = AltitudeLayer.MoteOverhead.AltitudeFor(),
+                BaseScale = props.ringDrawScale > 0f ? props.ringDrawScale : 1f,
+                SizeMultiplier = empRingDrawMatKind == EmpRingDrawMatKind.FleckGraphic ? empRingDrawFleckSizeAvg : 1f,
+                MinScale = props.ringCellMinScale,
+                MaxScale = props.ringCellMaxScale > props.ringCellMinScale ? props.ringCellMaxScale : props.ringCellMinScale,
+                MinAlpha = props.ringCellMinAlphaFactor,
+                MaxAlpha = props.ringCellMaxAlphaFactor > props.ringCellMinAlphaFactor ? props.ringCellMaxAlphaFactor : props.ringCellMinAlphaFactor,
+                MinBrightness = props.ringCellMinBrightnessFactor,
+                MaxBrightness = props.ringCellMaxBrightnessFactor > props.ringCellMinBrightnessFactor ? props.ringCellMaxBrightnessFactor : props.ringCellMinBrightnessFactor,
+                BaseColor = baseColor,
+                AlphaMultiplier = empRingDrawMatKind == EmpRingDrawMatKind.FleckGraphic ? props.ringAlpha : 1f,
+                RandomRotation = props.ringCellRandomRotation,
+                SubtlePulse = props.ringCellSubtlePulse,
+                PulseAmplitude = props.ringCellPulseAmplitude > 0f ? props.ringCellPulseAmplitude : 0.12f,
+                RandomSalt = 92000,
+                RandomMultiplier = 1396312589
+            };
+            empRingDrawCells.Draw(mapVal, center, inner, visualRadius, style,
+                Find.TickManager?.TicksGame ?? 0, GetFadeAlphaMultiplier(), empRingDrawSharedMaterial, empRingCellMatPropertyBlock);
         }
 
         private void SpawnDecorativeEmpFlecks(Map mapVal, float visualRadius, FleckDef? fleckDef, int now)
