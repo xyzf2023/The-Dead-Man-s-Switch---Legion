@@ -6,6 +6,7 @@
 
 using System.Collections.Generic;
 using RimWorld;
+using UnityEngine.Pool;
 using Verse;
 using Verse.AI;
 using Verse.AI.Group;
@@ -105,39 +106,53 @@ namespace DMS_Legion.Incidents.DigitalAngelSupport
         {
             selectedVerb = null;
             shootingPosition = IntVec3.Invalid;
-            var candidates = new List<Candidate>();
-            IntVec3 pos = pawn.Position;
-            LordJob_DigitalAngelAssistColony.ForEachValidManhunterAnimal(map, candidate =>
-            {
-                if (!candidate.Position.IsValid || !candidate.Position.InBounds(map))
-                    return;
+            IReadOnlyList<Pawn> animals = LordJob_DigitalAngelAssistColony.GetSpawnedAnimalCandidates(map);
+            if (animals.Count == 0)
+                return null;
 
-                candidates.Add(new Candidate(candidate, (candidate.Position - pos).LengthHorizontalSquared, candidates.Count));
-            });
-
-            // 距离相同时保留原地图列表顺序，与原先只在距离更近时替换目标的规则一致。
-            candidates.Sort((a, b) =>
+            List<Candidate> candidates = ListPool<Candidate>.Get();
+            try
             {
-                int distanceComparison = a.DistanceSquared.CompareTo(b.DistanceSquared);
-                return distanceComparison != 0 ? distanceComparison : a.Order.CompareTo(b.Order);
-            });
+                IntVec3 pos = pawn.Position;
+                for (int i = 0; i < animals.Count; i++)
+                {
+                    Pawn candidate = animals[i];
+                    if (candidate.Map != map || !LordJob_DigitalAngelAssistColony.IsValidManhunterAnimal(candidate) ||
+                        !candidate.Position.IsValid || !candidate.Position.InBounds(map))
+                        continue;
 
-            foreach (Candidate candidate in candidates)
-            {
-                if (IsUsableManhunterTargetFor(pawn, candidate.Pawn, map, out selectedVerb, out shootingPosition))
-                    return candidate.Pawn;
+                    candidates.Add(new Candidate(candidate, (candidate.Position - pos).LengthHorizontalSquared, i));
+                }
+
+                // 每名援军按自身位置排序；同距离时保留原地图列表顺序。
+                candidates.Sort((a, b) =>
+                {
+                    int distanceComparison = a.DistanceSquared.CompareTo(b.DistanceSquared);
+                    return distanceComparison != 0 ? distanceComparison : a.Order.CompareTo(b.Order);
+                });
+
+                foreach (Candidate candidate in candidates)
+                {
+                    if (IsUsableManhunterTargetFor(pawn, candidate.Pawn, map, out selectedVerb, out shootingPosition))
+                        return candidate.Pawn;
+                }
+
+                selectedVerb = null;
+                shootingPosition = IntVec3.Invalid;
+                return null;
             }
-
-            selectedVerb = null;
-            shootingPosition = IntVec3.Invalid;
-            return null;
+            finally
+            {
+                // 清空 Pawn 引用后回收；嵌套求职各自借用列表，不共享排序中的可变状态。
+                ListPool<Candidate>.Release(candidates);
+            }
         }
 
         private bool IsUsableManhunterTargetFor(Pawn pawn, Pawn candidate, Map map, out Verb? verb, out IntVec3 shootingPosition)
         {
             verb = null;
             shootingPosition = IntVec3.Invalid;
-            if (pawn == null || candidate == null || map == null)
+            if (pawn == null || candidate == null || map == null || pawn.Map != map || candidate.Map != map)
                 return false;
 
             if (!LordJob_DigitalAngelAssistColony.IsValidManhunterAnimal(candidate))
