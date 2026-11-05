@@ -36,7 +36,8 @@ namespace DMS_Legion.AXF12
         public static bool IsLoadedMap(Map? map) =>
             map != null && Find.Maps.Contains(map) && map.Parent != null && map.Parent.Map == map;
 
-        public static bool TryFindLandingCell(Map map, IntVec3 desired, ThingDef shuttleDef, out IntVec3 result)
+        public static bool TryFindLandingCell(Map map, IntVec3 desired, ThingDef shuttleDef, out IntVec3 result,
+            Rot4? rotation = null)
         {
             result = IntVec3.Invalid;
             if (!IsLoadedMap(map) || shuttleDef == null)
@@ -44,12 +45,14 @@ namespace DMS_Legion.AXF12
                 return false;
             }
 
+            Rot4 landingRotation = rotation.HasValue && rotation.Value.IsValid
+                ? rotation.Value : shuttleDef.defaultPlacingRot;
             if (!desired.IsValid || !desired.InBounds(map))
             {
                 desired = map.Center;
             }
 
-            if (CanLandAt(desired, map, shuttleDef))
+            if (CanLandAt(desired, map, shuttleDef, landingRotation))
             {
                 result = desired;
                 return true;
@@ -62,7 +65,7 @@ namespace DMS_Legion.AXF12
                     continue;
                 }
 
-                if (CanLandAt(cell, map, shuttleDef))
+                if (CanLandAt(cell, map, shuttleDef, landingRotation))
                 {
                     result = cell;
                     return true;
@@ -75,7 +78,7 @@ namespace DMS_Legion.AXF12
                 for (int x = 0; x < map.Size.x; x++)
                 {
                     var cell = new IntVec3(x, 0, z);
-                    if (CanLandAt(cell, map, shuttleDef))
+                    if (CanLandAt(cell, map, shuttleDef, landingRotation))
                     {
                         result = cell;
                         return true;
@@ -119,9 +122,8 @@ namespace DMS_Legion.AXF12
         }
 
         // 全图查找时只判定，不为每个失败候选格创建翻译文本。
-        private static bool CanLandAt(IntVec3 cell, Map map, ThingDef shuttleDef)
+        private static bool CanLandAt(IntVec3 cell, Map map, ThingDef shuttleDef, Rot4 rotation)
         {
-            Rot4 rotation = shuttleDef.defaultPlacingRot;
             foreach (IntVec3 occupied in GenAdj.OccupiedRect(cell, rotation, shuttleDef.size))
             {
                 if (GetReportFromCell(occupied, map, false, shuttleDef, false) != null) return false;
@@ -208,7 +210,8 @@ namespace DMS_Legion.AXF12
             var contents = new ActiveTransporterInfo { sentTransporterDef = shuttle.def };
             var pending = AXF12InterceptCache.GetOrCreate().QueueLanding(
                 new List<ActiveTransporterInfo> { contents }, __instance.Map, __instance.Map.Tile,
-                __instance.Position, shuttle.TryGetComp<CompShuttle>()?.Props.shipDef?.defName ?? "DMSL_AXF12_OffsetConfig");
+                __instance.Position, shuttle.TryGetComp<CompShuttle>()?.Props.shipDef?.defName ?? "DMSL_AXF12_OffsetConfig",
+                originRotation: shuttle.Rotation);
             // 入场动画已承担过拦截伤害，重试不能再扣一次。延迟重试也避免同 tick 再入场。
             pending.EndTick = Find.TickManager.TicksGame + 600;
             pending.FailedLandingAttempts = Math.Min(AXF12InterceptCache.LandingAttemptsBeforeCaravan - 1,

@@ -10,6 +10,7 @@ namespace DMS_Legion.AXF12
     public class TransportersArrivalAction_AXF12Return : TransportersArrivalAction
     {
         private IntVec3 originCell;
+        private Rot4 originRotation = Rot4.Invalid;
         private string? transportShipDefName = "DMSL_AXF12_OffsetConfig";
 
         // 返航不再强行生成已经被放弃的地图；交给可存档的待降落队列选图、重试。
@@ -19,9 +20,11 @@ namespace DMS_Legion.AXF12
         {
         }
 
-        public TransportersArrivalAction_AXF12Return(IntVec3 originCell, string transportShipDefName)
+        public TransportersArrivalAction_AXF12Return(IntVec3 originCell, string transportShipDefName,
+            Rot4? originRotation = null)
         {
             this.originCell = originCell;
+            this.originRotation = originRotation ?? Rot4.Invalid;
             this.transportShipDefName = transportShipDefName;
         }
 
@@ -29,7 +32,7 @@ namespace DMS_Legion.AXF12
         {
             AXF12InterceptCache.GetOrCreate().QueueLanding(transporters,
                 Find.Maps.FirstOrDefault(m => m.Tile == tile), tile, originCell,
-                transportShipDefName ?? "DMSL_AXF12_OffsetConfig");
+                transportShipDefName ?? "DMSL_AXF12_OffsetConfig", originRotation: originRotation);
         }
 
         /// <summary>
@@ -37,7 +40,7 @@ namespace DMS_Legion.AXF12
         /// </summary>
         public static bool TryDoLandingAtMap(List<ActiveTransporterInfo> transporters, Map map,
             IntVec3 originCell, string shipDefName, bool applyInterceptDurabilityDamage,
-            int failedLandingAttempts, out string failureReason)
+            int failedLandingAttempts, out string failureReason, Rot4? originRotation = null)
         {
             failureReason = string.Empty;
             var shipDef = DefDatabase<TransportShipDef>.GetNamedSilentFail(shipDefName);
@@ -69,7 +72,10 @@ namespace DMS_Legion.AXF12
                 failureReason = $"{shuttle.ThingID} 缺少穿梭机或运输组件。";
                 return false;
             }
-            if (!AXF12LandingUtility.TryFindLandingCell(map, originCell, shuttle.def, out IntVec3 landingCell))
+            // 旧存档没有朝向字段，继续使用过去的默认朝向。
+            Rot4 landingRotation = originRotation.HasValue && originRotation.Value.IsValid
+                ? originRotation.Value : shuttle.def.defaultPlacingRot;
+            if (!AXF12LandingUtility.TryFindLandingCell(map, originCell, shuttle.def, out IntVec3 landingCell, landingRotation))
             {
                 failureReason = $"地图 {map.uniqueID} 没有满足机身及交互格要求的安全落点。";
                 return false;
@@ -96,7 +102,7 @@ namespace DMS_Legion.AXF12
             try
             {
                 shuttle.SetFactionDirect(Faction.OfPlayer);
-                shuttle.Rotation = shuttle.def.defaultPlacingRot;
+                shuttle.Rotation = landingRotation;
                 shuttleComp.acceptChildren = true;
                 var reconComp = shuttle.TryGetComp<Comp_AXF12ReconLaunch>();
                 if (reconComp != null) reconComp.FailedReturnLandingAttempts = failedLandingAttempts;
@@ -186,6 +192,7 @@ namespace DMS_Legion.AXF12
         {
             base.ExposeData();
             Scribe_Values.Look(ref originCell, "originCell");
+            Scribe_Values.Look(ref originRotation, "originRotation", Rot4.Invalid);
             Scribe_Values.Look(ref transportShipDefName, "transportShipDefName");
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
                 transportShipDefName ??= "DMSL_AXF12_OffsetConfig";

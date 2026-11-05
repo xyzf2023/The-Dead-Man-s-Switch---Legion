@@ -18,9 +18,10 @@ namespace DMS_Legion.AXF12
         // 随船体穿过入场动画保存；只有实际落地或完成远行队交接后才清零。
         public int FailedReturnLandingAttempts;
 
-        // 自定义返航降落：是否启用 & 预设降落格
+        // 自定义返航降落：是否启用、预设降落格及朝向。
         private bool useManualReturnLanding;
         private IntVec3 customReturnLandingCell = IntVec3.Invalid;
+        private Rot4 customReturnLandingRotation = Rot4.Invalid;
 
         // 轰炸模式：false=集束轰炸，true=多点轰炸
         private bool useMultiPointBombing;
@@ -642,6 +643,7 @@ namespace DMS_Legion.AXF12
             void OnCellConfirmed(LocalTargetInfo x)
             {
                 customReturnLandingCell = x.Cell;
+                customReturnLandingRotation = shuttleRotation[0];
                 onConfirmed();
             }
 
@@ -774,7 +776,8 @@ namespace DMS_Legion.AXF12
                     "DMSL_AerialSupport_AXF12Bombing_Once",
                     Props.transportShipDefName,
                     Props.worldObjectDefName,
-                    multiPointBombing: true);
+                    multiPointBombing: true,
+                    originRotation: GetReturnOriginRotation());
             }
             else
             {
@@ -785,7 +788,8 @@ namespace DMS_Legion.AXF12
                     targetCells[0],
                     supportTypeDefName,
                     Props.transportShipDefName,
-                    Props.worldObjectDefName);
+                    Props.worldObjectDefName,
+                    originRotation: GetReturnOriginRotation());
             }
 
             AXF12LaunchContext.CustomFuelCostActive = true;
@@ -864,7 +868,7 @@ namespace DMS_Legion.AXF12
             AXF12LaunchContext.CustomFuelCost = 0f;
 
             var interceptAction = new TransportersArrivalAction_AXF12Intercept(parent.Map, originCell,
-                targetMap, Props.transportShipDefName);
+                targetMap, Props.transportShipDefName, GetReturnOriginRotation());
             bool launched = false;
             try
             {
@@ -1053,6 +1057,13 @@ namespace DMS_Legion.AXF12
             return parent.Position;
         }
 
+        private Rot4 GetReturnOriginRotation()
+        {
+            if (useManualReturnLanding && customReturnLandingCell.IsValid && customReturnLandingRotation.IsValid)
+                return customReturnLandingRotation;
+            return parent.def.defaultPlacingRot;
+        }
+
         private void LaunchTo(PlanetTile targetTile, PlanetTile originTile)
         {
             var launchable = LaunchableComp;
@@ -1079,7 +1090,8 @@ namespace DMS_Legion.AXF12
                 originCell,
                 Props.supportTypeDefName,
                 Props.transportShipDefName,
-                Props.worldObjectDefName);
+                Props.worldObjectDefName,
+                originRotation: GetReturnOriginRotation());
 
             if (!TryGetReconFuelCost(launchable, originTile, targetTile, out float fuelCost))
             {
@@ -1381,6 +1393,7 @@ namespace DMS_Legion.AXF12
             base.PostExposeData();
             Scribe_Values.Look(ref useManualReturnLanding, "axf12UseManualReturnLanding", false);
             Scribe_Values.Look(ref customReturnLandingCell, "axf12CustomReturnLandingCell", IntVec3.Invalid);
+            Scribe_Values.Look(ref customReturnLandingRotation, "axf12CustomReturnLandingRotation", Rot4.Invalid);
             Scribe_Values.Look(ref useMultiPointBombing, "axf12UseMultiPointBombing", false);
             Scribe_Values.Look(ref FailedReturnLandingAttempts, "axf12FailedReturnLandingAttempts", 0);
         }
