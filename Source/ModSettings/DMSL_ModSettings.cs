@@ -54,7 +54,6 @@ namespace DMS_Legion
 
         // 杂项
         public bool enableCommanderAutonomy = true;  // 指挥官无需外部监管者，默认开启
-        public bool enableDrillingBargeExperimentalWorkLogic = false;  // 启用钻井驳机实验性工作逻辑（缓存+分布式扫描，默认关闭）
         public bool enableExtraStopReconOption = true;  // 启用额外的终止侦察选项（AXF-12 Gizmo 与通讯台「停止侦察」），默认开启
         public bool autoAddDigitalAngelFaction = true;  // 自动添加派系：电子天使（在加载存档时为缺少该派系的世界补生成隐藏派系），默认开启
         public bool enableTankCrushEffect = false;  // 启用坦克碾压效果：超重型机兵近战按体型差追加钝击伤害，默认关闭
@@ -258,7 +257,6 @@ namespace DMS_Legion
             Scribe_Values.Look(ref enableUnknownMechSupport, "enableUnknownMechSupport", true);
             Scribe_Values.Look(ref unknownMechNoStorytellerLimit, "unknownMechNoStorytellerLimit", false);
             Scribe_Values.Look(ref enableRaphaelExtraQuest, "enableRaphaelExtraQuest", true);
-            Scribe_Values.Look(ref enableDrillingBargeExperimentalWorkLogic, "enableDrillingBargeExperimentalWorkLogic", false);
             Scribe_Values.Look(ref enableExtraStopReconOption, "enableExtraStopReconOption", true);
             Scribe_Values.Look(ref autoAddDigitalAngelFaction, "autoAddDigitalAngelFaction", true);
             Scribe_Values.Look(ref enableTankCrushEffect, "enableTankCrushEffect", false);

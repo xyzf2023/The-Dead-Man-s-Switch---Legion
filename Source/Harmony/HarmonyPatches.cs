@@ -14,7 +14,7 @@ namespace DMS_Legion
             Harmony harmony = new Harmony("DMS_Legion");
             
             // 应用所有补丁
-            harmony.PatchAll();
+            harmony.PatchAll(typeof(HarmonyPatches).Assembly);
             
             Log.Message("[DMS_Legion] Harmony补丁已加载");
         }

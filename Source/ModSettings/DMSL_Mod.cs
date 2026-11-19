@@ -140,9 +140,6 @@ namespace DMS_Legion
             listing.CheckboxLabeled("DMSL_Settings_EnableCommanderAutonomy".Translate(),
                 ref settings.enableCommanderAutonomy,
                 "DMSL_Settings_EnableCommanderAutonomy_Desc".Translate());
-            listing.CheckboxLabeled("DMSL_Settings_EnableDrillingBargeExperimentalWorkLogic".Translate(),
-                ref settings.enableDrillingBargeExperimentalWorkLogic,
-                "DMSL_Settings_EnableDrillingBargeExperimentalWorkLogic_Desc".Translate());
             listing.CheckboxLabeled("DMSL_Settings_EnableExtraStopReconOption".Translate(),
                 ref settings.enableExtraStopReconOption,
                 "DMSL_Settings_EnableExtraStopReconOption_Desc".Translate());
@@ -172,7 +169,6 @@ namespace DMS_Legion
                 settings.enableUnknownMechSupport = true;
                 settings.unknownMechNoStorytellerLimit = false;
                 settings.enableRaphaelExtraQuest = true;
-                settings.enableDrillingBargeExperimentalWorkLogic = false;
                 settings.enableExtraStopReconOption = true;
                 settings.autoAddDigitalAngelFaction = true;
                 settings.enableTankCrushEffect = false;

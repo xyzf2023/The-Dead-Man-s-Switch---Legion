@@ -1,5 +1,5 @@
+using System;
 using System.Collections.Generic;
-using System.Linq;
 using RimWorld;
 using Verse;
 using Verse.AI;
@@ -32,22 +32,12 @@ namespace DMS_Legion
 
         public override IEnumerable<IntVec3> PotentialWorkCellsGlobal(Pawn pawn)
         {
-            if (pawn == null || pawn.Map == null || pawn.def?.defName != DrillingBargeRaceDefName
+            Map? map = pawn?.Map;
+            if (map?.Biome?.hasBedrock != true || pawn?.def?.defName != DrillingBargeRaceDefName
                 || DMSL_ModSettings.settings?.enableDrillingBargeDeepDrill != true)
-                return Enumerable.Empty<IntVec3>();
+                return Array.Empty<IntVec3>();
 
-            Map map = pawn.Map;
-            if (DMSL_ModSettings.settings?.enableDrillingBargeExperimentalWorkLogic == true)
-            {
-                var cacheComp = DrillingBargeValidDrillCellsCacheComponent.GetOrCreate(map);
-                IReadOnlyList<IntVec3>? cached = cacheComp?.GetCachedCells();
-                if (cached != null)
-                    return cached;
-                return Enumerable.Empty<IntVec3>();
-            }
-
-            // 只提供坐标，让原版先比较距离，再通过 HasJobOnCell 校验可能更近的目标。
-            return GetPotentialDrillCells(map);
+            return DeepResourceGridTrackerComponent.GetPotentialDrillCells(map);
         }
 
         public override bool HasJobOnCell(Pawn pawn, IntVec3 c, bool forced = false)
@@ -136,14 +126,6 @@ namespace DMS_Legion
                 return false;
             TerrainAffordanceDef? affordance = ThingDefOf.DeepDrill?.terrainAffordanceNeeded;
             return affordance == null || cell.GetAffordances(map).Contains(affordance);
-        }
-
-        private static IEnumerable<IntVec3> GetPotentialDrillCells(Map map)
-        {
-            if (map?.Biome == null || !map.Biome.hasBedrock)
-                yield break;
-            for (int i = 0; i < map.cellIndices.NumGridCells; i++)
-                yield return map.cellIndices.IndexToCell(i);
         }
     }
 }
