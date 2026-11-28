@@ -230,6 +230,8 @@ namespace DMS_Legion.GroundSupport.SupportEffects
         public void RegisterPowerSuppressed(Thing thing, int untilTick)
         {
             if (thing == null || powerSuppressedUntilTick == null) return;
+            if (powerSuppressedUntilTick.TryGetValue(thing.thingIDNumber, out int previousUntilTick))
+                untilTick = Math.Max(previousUntilTick, untilTick);
             powerSuppressedUntilTick[thing.thingIDNumber] = untilTick;
             AnyPowerSuppressionActive = true;
         }
