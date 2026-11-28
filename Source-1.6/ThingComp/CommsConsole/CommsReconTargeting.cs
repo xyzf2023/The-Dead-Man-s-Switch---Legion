@@ -16,6 +16,8 @@ namespace DMS_Legion
     /// </summary>
     public static class CommsReconTargeting
     {
+        private const int GoodwillCostBase = 10;
+
         /// <summary>
         /// 启动世界格选点，确认后调度侦察倒计时
         /// </summary>
@@ -60,8 +62,15 @@ namespace DMS_Legion
                 return false;
             }
 
+            if (faction == null || faction.HostileTo(Faction.OfPlayer) ||
+                CommsReconPendingComponent.Instance?.TrySchedule(target.Tile) != true)
+            {
+                Messages.Message("DMSL_AerialSupport_RequestChanged".Translate(), MessageTypeDefOf.RejectInput);
+                return false;
+            }
+
+            Faction.OfPlayer.TryAffectGoodwillWith(faction, -GoodwillCostBase, false, true, null, null);
             Find.WorldTargeter.StopTargeting();
-            CommsReconPendingComponent.Instance?.Schedule(target.Tile.tileId);
             return true;
         }
 
