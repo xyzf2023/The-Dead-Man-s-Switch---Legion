@@ -22,15 +22,35 @@ namespace DMS_Legion.Incidents.UnknownMechSupport
         /// </summary>
         private const int DelayTicksAfterNegativeLetter = 120;
 
-        private struct PendingLetter
+        private sealed class PendingLetter : IExposable
         {
-            public Map map;
+            public Map? map;
             public int sendTick;
+
+            public PendingLetter() { }
+
+            public void ExposeData()
+            {
+                Scribe_References.Look(ref map, "map");
+                Scribe_Values.Look(ref sendTick, "sendTick");
+            }
         }
 
-        private readonly List<PendingLetter> pendingLetters = new List<PendingLetter>();
+        private List<PendingLetter> pendingLetters = new List<PendingLetter>();
 
         public DMSL_GameComponent_HalfDownedLetter(Game game) { }
+
+        public override void ExposeData()
+        {
+            base.ExposeData();
+            Scribe_Collections.Look(ref pendingLetters, "pendingLetters", LookMode.Deep);
+            if (Scribe.mode == LoadSaveMode.PostLoadInit)
+            {
+                // 旧存档没有队列字段；移除读档时已无法解析地图的请求。
+                pendingLetters ??= new List<PendingLetter>();
+                pendingLetters.RemoveAll(pending => pending == null || pending.map == null);
+            }
+        }
 
         public override void GameComponentTick()
         {
