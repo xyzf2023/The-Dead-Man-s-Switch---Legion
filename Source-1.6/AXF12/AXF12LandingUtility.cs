@@ -49,7 +49,8 @@ namespace DMS_Legion.AXF12
                 desired = map.Center;
             }
 
-            if (CanLandAt(desired, map, shuttleDef))
+            Rot4 landingRotation = shuttleDef.defaultPlacingRot;
+            if (CanLandAt(desired, map, shuttleDef, landingRotation))
             {
                 result = desired;
                 return true;
@@ -62,7 +63,7 @@ namespace DMS_Legion.AXF12
                     continue;
                 }
 
-                if (CanLandAt(cell, map, shuttleDef))
+                if (CanLandAt(cell, map, shuttleDef, landingRotation))
                 {
                     result = cell;
                     return true;
@@ -75,7 +76,7 @@ namespace DMS_Legion.AXF12
                 for (int x = 0; x < map.Size.x; x++)
                 {
                     var cell = new IntVec3(x, 0, z);
-                    if (CanLandAt(cell, map, shuttleDef))
+                    if (CanLandAt(cell, map, shuttleDef, landingRotation))
                     {
                         result = cell;
                         return true;
@@ -87,50 +88,47 @@ namespace DMS_Legion.AXF12
 
         public static AcceptanceReport ShuttleCanLandHere(LocalTargetInfo target, Map map, ThingDef? shuttleDef = null, Rot4? rot = null)
         {
-            TaggedString taggedString = "CannotCallShuttle".Translate() + ": ";
             if (map == null || !target.IsValid)
-            {
-                return new AcceptanceReport(taggedString + "MessageTransportPodsDestinationIsInvalid".Translate().CapitalizeFirst());
-            }
+                return "MessageTransportPodsDestinationIsInvalid".Translate();
 
             shuttleDef ??= ThingDefOf.Shuttle;
-
-            if (!rot.HasValue)
-            {
-                rot = shuttleDef.defaultPlacingRot;
-            }
-
-            foreach (IntVec3 item in GenAdj.OccupiedRect(target.Cell, rot.Value, shuttleDef.size))
-            {
-                string? reportFromCell = GetReportFromCell(item, map, interactionSpot: false, shuttleDef);
-                if (reportFromCell != null)
-                {
-                    return new AcceptanceReport(taggedString + reportFromCell);
-                }
-            }
-
-            string? reportFromCell2 = GetReportFromCell(ThingUtility.InteractionCellWhenAt(shuttleDef, target.Cell, rot.Value, map), map, interactionSpot: true, shuttleDef);
-            if (reportFromCell2 != null)
-            {
-                return new AcceptanceReport(taggedString + reportFromCell2);
-            }
-
+            string? reason = GetLandingBlocker(target.Cell, map, shuttleDef, rot ?? shuttleDef.defaultPlacingRot,
+                report: true);
+            if (reason != null)
+                return "CannotCallShuttle".Translate() + ": " + reason;
             return AcceptanceReport.WasAccepted;
         }
 
-        // 全图查找时只判定，不为每个失败候选格创建翻译文本。
-        private static bool CanLandAt(IntVec3 cell, Map map, ThingDef shuttleDef)
+        internal static bool CanLandAt(IntVec3 cell, Map map, ThingDef shuttleDef, Rot4 rotation, Skyfaller? incoming = null)
         {
-            Rot4 rotation = shuttleDef.defaultPlacingRot;
-            foreach (IntVec3 occupied in GenAdj.OccupiedRect(cell, rotation, shuttleDef.size))
-            {
-                if (GetReportFromCell(occupied, map, false, shuttleDef, false) != null) return false;
-            }
-            return GetReportFromCell(ThingUtility.InteractionCellWhenAt(shuttleDef, cell, rotation, map),
-                map, true, shuttleDef, false) == null;
+            return GetLandingBlocker(cell, map, shuttleDef, rotation, report: false, incoming) == null;
         }
 
-        private static string? GetReportFromCell(IntVec3 cell, Map map, bool interactionSpot, ThingDef shuttleDef, bool report = true)
+        // 预览、确认、搜索和落地均检查同一组格子。只有确认失败时才生成提示文本。
+        private static string? GetLandingBlocker(IntVec3 cell, Map map, ThingDef shuttleDef, Rot4 rotation,
+            bool report, Skyfaller? incoming = null)
+        {
+            // 入场动画的占地比机身大，在地图边缘还须容得下动画本身。
+            var skyfallerDef = shuttleDef.GetCompProperties<CompProperties_Shuttle>()?.shipDef?.arrivingSkyfaller;
+            if (skyfallerDef != null && !GenAdj.OccupiedRect(cell, Rot4.North, skyfallerDef.size).InBounds(map))
+                return report ? (string)"OutOfBounds".Translate().CapitalizeFirst() : string.Empty;
+
+            foreach (IntVec3 occupied in GenAdj.OccupiedRect(cell, rotation, shuttleDef.size))
+            {
+                string? reason = GetReportFromCell(occupied, map, false, shuttleDef, report, incoming);
+                if (reason != null) return reason;
+            }
+            IntVec3 interaction = ThingUtility.InteractionCellWhenAt(shuttleDef, cell, rotation, map);
+            string? interactionReason = GetReportFromCell(interaction, map, true, shuttleDef, report, incoming);
+            if (interactionReason != null) return interactionReason;
+
+            if (!GenSpawn.CanSpawnAt(shuttleDef, cell, map, rotation))
+                return report ? (string)"MessageTransportPodsDestinationIsInvalid".Translate() : string.Empty;
+            return null;
+        }
+
+        private static string? GetReportFromCell(IntVec3 cell, Map map, bool interactionSpot, ThingDef shuttleDef,
+            bool report, Skyfaller? incoming)
         {
             if (!cell.InBounds(map))
             {
@@ -162,6 +160,7 @@ namespace DMS_Legion.AXF12
             for (int i = 0; i < thingList.Count; i++)
             {
                 Thing thing = thingList[i];
+                if (thing == incoming) continue;
                 if (thing is IActiveTransporter || thing is Skyfaller ||
                     (thing.def.category == ThingCategory.Building && thing.def.building?.isPowerConduit != true))
                 {
@@ -188,12 +187,28 @@ namespace DMS_Legion.AXF12
     [HarmonyPatch(typeof(Skyfaller), "SpawnThings")]
     public static class AXF12Landing_SpawnThings_Patch
     {
-        public static void Prefix(Skyfaller __instance, out int __state)
+        public static bool Prefix(Skyfaller __instance, out int __state)
         {
             __state = 0;
-            if (__instance.def?.defName != "DMSL_AXF12_OffsetConfigIncoming") return;
+            if (__instance.def?.defName != "DMSL_AXF12_OffsetConfigIncoming") return true;
             var shuttle = __instance.innerContainer.FirstOrDefault(t => t.def.defName == "DMSL_AXF12_OffsetConfig");
-            __state = shuttle?.TryGetComp<Comp_AXF12ReconLaunch>()?.FailedReturnLandingAttempts ?? 0;
+            var comp = shuttle?.TryGetComp<Comp_AXF12ReconLaunch>();
+            __state = comp?.FailedReturnLandingAttempts ?? 0;
+            if (shuttle == null || comp?.ReturnLandingInProgress != true) return true;
+
+            // 入场期间地块仍可能变化。受阻时把船体留给下方的返航重试，避免原版改放到未校验的邻格。
+            Map map = __instance.Map;
+            IntVec3 cell = __instance.Position;
+            if (!AXF12LandingUtility.CanLandAt(cell, map, shuttle.def, shuttle.Rotation, __instance))
+                return false;
+
+            bool placed = GenPlace.TryPlaceThing(shuttle, cell, map, ThingPlaceMode.Direct, (thing, _) =>
+            {
+                PawnUtility.RecoverFromUnwalkablePositionOrKill(thing.Position, map);
+                if (__instance.moveAside)
+                    GenSpawn.CheckMoveItemsAside(thing.Position, thing.Rotation, thing.def, map);
+            }, rot: shuttle.Rotation);
+            return placed && __instance.innerContainer.Count > 0;
         }
 
         public static void Postfix(Skyfaller __instance, int __state)

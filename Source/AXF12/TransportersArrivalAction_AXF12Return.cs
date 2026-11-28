@@ -105,7 +105,11 @@ namespace DMS_Legion.AXF12
                 shuttle.Rotation = landingRotation;
                 shuttleComp.acceptChildren = true;
                 var reconComp = shuttle.TryGetComp<Comp_AXF12ReconLaunch>();
-                if (reconComp != null) reconComp.FailedReturnLandingAttempts = failedLandingAttempts;
+                if (reconComp != null)
+                {
+                    reconComp.FailedReturnLandingAttempts = failedLandingAttempts;
+                    reconComp.ReturnLandingInProgress = true;
+                }
                 // 与原版 DropShuttle 一致复用原 TransportShip，避免重复注册同一船体。
                 transportShip = shuttleComp.shipParent;
                 if (transportShip == null || transportShip.Disposed)

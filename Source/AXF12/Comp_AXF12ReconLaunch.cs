@@ -17,6 +17,7 @@ namespace DMS_Legion.AXF12
 
         // 随船体穿过入场动画保存；只有实际落地或完成远行队交接后才清零。
         public int FailedReturnLandingAttempts;
+        internal bool ReturnLandingInProgress;
 
         // 自定义返航降落：是否启用、预设降落格及朝向。
         private bool useManualReturnLanding;
@@ -567,7 +568,7 @@ namespace DMS_Legion.AXF12
         }
 
         /// <summary>
-        /// 奥德赛式返航降落选点：在当前地图上使用穿梭机建筑虚影（DrawShuttleGhost）+ ShuttleCanLandHere 校验，
+        /// 在当前地图预览返航机身与交互格，并按实际落地规则确认位置。
         /// 选点完成后执行 onConfirmed（例如再打开世界选点、发射等）。仅在“自定义降落点”开启时由侦察/拦截/轰炸入口调用。
         /// </summary>
         private void StartReturnLandingCellTargeterOdysseyStyle(Action onConfirmed)
@@ -592,12 +593,19 @@ namespace DMS_Legion.AXF12
 
             void DrawGhost(LocalTargetInfo x)
             {
-                RoyalTitlePermitWorker_CallShuttle.DrawShuttleGhost(x, map, shuttleDef, shuttleRotation[0]);
+                if (!x.IsValid) return;
+                Rot4 rot = shuttleRotation[0];
+                Color color = AXF12LandingUtility.CanLandAt(x.Cell, map, shuttleDef, rot)
+                    ? Designator_Place.CanPlaceColor : Designator_Place.CannotPlaceColor;
+                GhostDrawer.DrawGhostThing(x.Cell, rot, shuttleDef, shuttleDef.graphic, color, AltitudeLayer.Blueprint);
+                Vector3 interaction = ThingUtility.InteractionCellWhenAt(shuttleDef, x.Cell, rot, map)
+                    .ToVector3ShiftedWithAltitude(AltitudeLayer.Blueprint);
+                Graphics.DrawMesh(MeshPool.plane10, interaction, Quaternion.identity, GenDraw.InteractionCellMaterial, 0);
             }
 
             bool Validator(LocalTargetInfo x)
             {
-                AcceptanceReport ar = RoyalTitlePermitWorker_CallShuttle.ShuttleCanLandHere(x, map, shuttleDef, shuttleRotation[0]);
+                AcceptanceReport ar = AXF12LandingUtility.ShuttleCanLandHere(x, map, shuttleDef, shuttleRotation[0]);
                 if (!ar.Accepted)
                 {
                     Messages.Message(ar.Reason, new LookTargets(parent), MessageTypeDefOf.RejectInput, historical: false);
@@ -1315,6 +1323,7 @@ namespace DMS_Legion.AXF12
         {
             base.PostSpawnSetup(respawningAfterLoad);
             FailedReturnLandingAttempts = 0;
+            ReturnLandingInProgress = false;
         }
 
         public override void PostExposeData()
@@ -1325,6 +1334,7 @@ namespace DMS_Legion.AXF12
             Scribe_Values.Look(ref customReturnLandingRotation, "axf12CustomReturnLandingRotation", Rot4.Invalid);
             Scribe_Values.Look(ref useMultiPointBombing, "axf12UseMultiPointBombing", false);
             Scribe_Values.Look(ref FailedReturnLandingAttempts, "axf12FailedReturnLandingAttempts", 0);
+            Scribe_Values.Look(ref ReturnLandingInProgress, "axf12ReturnLandingInProgress", false);
         }
     }
 }

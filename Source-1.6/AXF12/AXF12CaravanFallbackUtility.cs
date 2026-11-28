@@ -125,7 +125,11 @@ namespace DMS_Legion.AXF12
             }
             ReleaseFailedArrival(shuttle);
             var reconComp = shuttle.TryGetComp<Comp_AXF12ReconLaunch>();
-            if (reconComp != null) reconComp.FailedReturnLandingAttempts = 0;
+            if (reconComp != null)
+            {
+                reconComp.FailedReturnLandingAttempts = 0;
+                reconComp.ReturnLandingInProgress = false;
+            }
             if (string.IsNullOrEmpty(caravan.Name)) caravan.Name = CaravanNameGenerator.GenerateCaravanName(caravan);
             caravan.RecacheInventory();
             caravan.pather.StopDead();
