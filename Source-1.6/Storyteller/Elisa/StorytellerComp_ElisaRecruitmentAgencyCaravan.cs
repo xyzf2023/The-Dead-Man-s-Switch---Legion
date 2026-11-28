@@ -17,6 +17,8 @@ namespace DMS_Legion
         private StorytellerCompProperties_ElisaRecruitmentAgencyCaravan Props =>
             (StorytellerCompProperties_ElisaRecruitmentAgencyCaravan)props;
 
+        internal float IntervalDays => Props.intervalDays;
+
         private static DMSL_GameComponent_ElisaRecruitmentAgencyCaravan? GetComponent() =>
             Current.Game?.GetComponent<DMSL_GameComponent_ElisaRecruitmentAgencyCaravan>();
 
@@ -34,6 +36,8 @@ namespace DMS_Legion
 
             var comp = GetComponent();
             if (comp == null || !comp.ShouldRunNow(Props.intervalDays))
+                yield break;
+            if (map.mapPawns.FreeColonistsSpawnedCount == 0)
                 yield break;
 
             Faction? faction = DefDatabase<FactionDef>.GetNamedSilentFail(Props.factionDefName) is FactionDef fd
@@ -55,10 +59,10 @@ namespace DMS_Legion
             parms.faction = faction;
             parms.traderKind = traderKind;
 
+            ElisaRecruitmentAgencyCaravanArrival.Register(parms, this);
             if (!incidentDef.Worker.CanFireNow(parms))
                 yield break;
 
-            comp.MarkRun();
             yield return new FiringIncident(incidentDef, this, parms);
         }
     }

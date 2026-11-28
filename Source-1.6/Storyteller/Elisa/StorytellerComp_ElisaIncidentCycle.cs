@@ -4,6 +4,7 @@
 // 连续两次尽量不触发同一事件（除非仅该事件满足条件）
 // ============================================================================
 
+using HarmonyLib;
 using System.Collections.Generic;
 using System.Linq;
 using RimWorld;
@@ -21,6 +22,28 @@ namespace DMS_Legion
 
         private static DMSL_GameComponent_ElisaIncidentCycle? GetComponent() =>
             Current.Game?.GetComponent<DMSL_GameComponent_ElisaIncidentCycle>();
+
+        // 自然周期只跟踪自己交给叙事者的那次派发；调试与普通事件仍使用原版类型。
+        private sealed class NaturalIncident : FiringIncident
+        {
+            public DMSL_GameComponent_ElisaIncidentCycle? cycle;
+        }
+
+        [HarmonyPatch(typeof(Storyteller), nameof(Storyteller.TryFire))]
+        private static class RecordAcceptedNaturalIncident
+        {
+            [HarmonyPostfix]
+            private static void Postfix(FiringIncident fi, bool __result)
+            {
+                if (!__result || fi is not NaturalIncident incident || incident.cycle == null)
+                    return;
+
+                var cycle = incident.cycle;
+                incident.cycle = null;
+                var props = ((StorytellerComp_ElisaIncidentCycle)incident.source).Props;
+                cycle.MarkFired(incident.def.defName, props.minIntervalDays, props.maxIntervalDays);
+            }
+        }
 
         public override IEnumerable<FiringIncident> MakeIntervalIncidents(IIncidentTarget target)
         {
@@ -94,8 +117,7 @@ namespace DMS_Legion
                 chosenParms = pick.parms;
             }
 
-            comp.MarkFired(chosenDef.defName, Props.minIntervalDays, Props.maxIntervalDays);
-            yield return new FiringIncident(chosenDef, this, chosenParms);
+            yield return new NaturalIncident { def = chosenDef, source = this, parms = chosenParms, cycle = comp };
         }
 
         /// <summary>
