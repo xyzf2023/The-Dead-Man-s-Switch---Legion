@@ -8,67 +8,78 @@ using Verse.AI;
 namespace DMS_Legion.AXF12
 {
     /// <summary>
-    /// 工作给予者：装填 AXF12 航弹储备。归属搬运（Haul），显式扫描带 CompAXF12AmmoReserve 且需装填的建筑。
+    /// 为需要补充航弹的 AXF12 储备建筑分配搬运工作。
     /// </summary>
     public class WorkGiver_FillAXF12Ammo : WorkGiver_Scanner
     {
+        private static ThingDef[]? reserveBuildingDefs;
+
+        private static ThingDef[] ReserveBuildingDefs => reserveBuildingDefs ??=
+            DefDatabase<ThingDef>.AllDefsListForReading
+                .Where(def => def.IsBuildingArtificial && def.GetCompProperties<CompProperties_AXF12AmmoReserve>() != null)
+                .ToArray();
+
         public override ThingRequest PotentialWorkThingRequest =>
             ThingRequest.ForGroup(ThingRequestGroup.BuildingArtificial);
 
-        /// <summary>显式返回需装填的 AXF12 建筑，确保 WorkGiver 能分配到工作。</summary>
+        // 让普通工作直接从精确候选中搜索可达目标。所有目标沿用相同优先级，按距离选择。
+        public override bool Prioritized => true;
+
         public override IEnumerable<Thing> PotentialWorkThingsGlobal(Pawn pawn)
         {
-            if (pawn?.Map == null)
+            Map? map = pawn?.Map;
+            if (map == null)
                 yield break;
-            foreach (Thing t in pawn.Map.listerThings.ThingsInGroup(ThingRequestGroup.BuildingArtificial))
+
+            ListerThings lister = map.listerThings;
+            foreach (ThingDef buildingDef in ReserveBuildingDefs)
             {
-                if (t == null)
-                    continue;
-                var comp = t.TryGetComp<CompAXF12AmmoReserve>();
-                if (comp != null && comp.ReserveThingDef != null && comp.AmountToAutofill > 0)
-                    yield return t;
+                foreach (Thing building in lister.ThingsOfDef(buildingDef))
+                {
+                    var reserve = building.TryGetComp<CompAXF12AmmoReserve>();
+                    if (reserve != null && reserve.ReserveThingDef is ThingDef ammoDef
+                        && lister.ThingsOfDef(ammoDef).Count > 0 && reserve.AmountToAutofill > 0)
+                        yield return building;
+                }
             }
         }
 
         public override PathEndMode PathEndMode => PathEndMode.Touch;
 
-        public override bool ShouldSkip(Pawn pawn, bool forced = false)
-        {
-            if (pawn?.Map == null)
-                return true;
-            return false;
-        }
+        public override bool ShouldSkip(Pawn pawn, bool forced = false) =>
+            !PotentialWorkThingsGlobal(pawn).Any();
 
         public override bool HasJobOnThing(Pawn pawn, Thing t, bool forced = false)
         {
-            if (t == null || !t.Spawned || t.Map != pawn.Map)
+            if (pawn == null || pawn.Map is not Map map || t == null || !t.Spawned || t.Map != map)
                 return false;
 
-            var comp = t.TryGetComp<CompAXF12AmmoReserve>();
-            if (comp == null || comp.ReserveThingDef == null)
-                return false;
-
-            int amountToAutofill = comp.AmountToAutofill;
-            if (amountToAutofill <= 0)
+            var reserve = t.TryGetComp<CompAXF12AmmoReserve>();
+            if (reserve == null || reserve.ReserveThingDef is not ThingDef ammoDef
+                || map.listerThings.ThingsOfDef(ammoDef).Count == 0 || reserve.AmountToAutofill <= 0)
                 return false;
 
             if (t.IsForbidden(pawn) || !pawn.CanReserve(t, 1, -1, null, forced))
                 return false;
 
-            return !HaulAIUtility.FindFixedIngredientCount(pawn, comp.ReserveThingDef, amountToAutofill).NullOrEmpty();
+            return !HaulAIUtility.FindFixedIngredientCount(pawn, ammoDef, 1).NullOrEmpty();
         }
 
         public override Job JobOnThing(Pawn pawn, Thing t, bool forced = false)
         {
-            var comp = t.TryGetComp<CompAXF12AmmoReserve>();
-            if (comp == null || comp.ReserveThingDef == null)
+            if (pawn == null || pawn.Map is not Map map || t == null || !t.Spawned || t.Map != map)
                 return null!;
 
-            int amountToAutofill = comp.AmountToAutofill;
+            var reserve = t.TryGetComp<CompAXF12AmmoReserve>();
+            if (reserve == null || reserve.ReserveThingDef is not ThingDef ammoDef
+                || map.listerThings.ThingsOfDef(ammoDef).Count == 0)
+                return null!;
+
+            int amountToAutofill = reserve.AmountToAutofill;
             if (amountToAutofill <= 0)
                 return null!;
 
-            List<Thing> list = HaulAIUtility.FindFixedIngredientCount(pawn, comp.ReserveThingDef, amountToAutofill);
+            List<Thing> list = HaulAIUtility.FindFixedIngredientCount(pawn, ammoDef, amountToAutofill);
             if (list.NullOrEmpty())
                 return null!;
 
