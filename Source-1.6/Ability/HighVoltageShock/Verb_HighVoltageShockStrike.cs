@@ -55,38 +55,51 @@ namespace DMS_Legion
             strikeToil.FailOnDespawnedOrNull(TargetIndex.A);
             strikeToil.FailOnDowned(TargetIndex.A);
             strikeToil.FailOn(() => pawn.Downed);
+            strikeToil.FailOnCannotTouch(TargetIndex.A, PathEndMode.Touch);
             strikeToil.WithProgressBarToilDelay(TargetIndex.A, StrikeDurationTicks);
-            strikeToil.AddFinishAction(ApplyShockOnStrikeEnd);
             yield return strikeToil;
+
+            // 保留移动、等待的 Toil 索引，旧档可以继续等待；只有等待正常结束才结算。
+            Toil apply = ToilMaker.MakeToil("HighVoltageShock_Apply");
+            apply.initAction = ApplyShockOnStrikeEnd;
+            apply.defaultCompleteMode = ToilCompleteMode.Instant;
+            yield return apply;
         }
 
         private void ApplyShockOnStrikeEnd()
         {
-            // 防御：目标或 job 可能已被清除（如目标消失、能量边界导致 job 被替换等）
-            if (pawn?.jobs?.curJob != job)
+            if (pawn?.jobs?.curJob != job || !pawn.Spawned || pawn.DeadOrDowned)
             {
+                EndJobWith(JobCondition.Incompletable);
                 return;
             }
 
             LocalTargetInfo targetInfo = job.GetTarget(TargetIndex.A);
-            if (!targetInfo.IsValid || targetInfo.Thing is not Pawn target)
+            if (targetInfo.Thing is not Pawn target || !target.Spawned || target.DeadOrDowned
+                || target.Map != pawn.Map || !pawn.CanReachImmediate(targetInfo, PathEndMode.Touch))
             {
+                EndJobWith(JobCondition.Incompletable);
                 return;
             }
 
             Verb_CastAbility? verb = job.verbToUse as Verb_CastAbility;
-            Ability? ability = verb?.ability;
+            Ability? ability = job.ability ?? verb?.ability;
             if (ability?.comps == null)
             {
+                EndJobWith(JobCondition.Incompletable);
                 return;
             }
 
             CompAbilityEffect_HighVoltageShock? effect = ability.comps.OfType<CompAbilityEffect_HighVoltageShock>().FirstOrDefault();
-            if (effect != null)
+            CompAbilityEffect_CheckEnergy? energyCheck = ability.comps.OfType<CompAbilityEffect_CheckEnergy>().FirstOrDefault();
+            if (effect?.Props.hediffDef == null || !effect.Valid(targetInfo)
+                || pawn.needs?.energy == null || energyCheck?.GizmoDisabled(out _) == true)
             {
-                effect.Apply(new LocalTargetInfo(target), LocalTargetInfo.Invalid);
+                EndJobWith(JobCondition.Incompletable);
+                return;
             }
 
+            effect.Apply(targetInfo, LocalTargetInfo.Invalid);
             ability.StartCooldown(ability.def.cooldownTicksRange.RandomInRange);
         }
     }
