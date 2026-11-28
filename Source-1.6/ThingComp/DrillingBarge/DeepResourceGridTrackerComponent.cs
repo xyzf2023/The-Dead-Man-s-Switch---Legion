@@ -11,7 +11,7 @@ namespace DMS_Legion
     /// <summary>
     /// 按 Map 维护 deepResourceGrid 非零格数量，用于 O(1) HasAnyDeepResource 查询。
     /// </summary>
-    public class DeepResourceGridTrackerComponent : MapComponent
+    public partial class DeepResourceGridTrackerComponent : MapComponent
     {
         private int _nonZeroCellCount;
 

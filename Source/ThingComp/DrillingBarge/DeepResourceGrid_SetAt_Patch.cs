@@ -17,10 +17,11 @@ namespace DMS_Legion
         public static void Postfix(DeepResourceGrid __instance, Map ___map, IntVec3 c, bool __state)
         {
             // 以原版写入后的实际数量为准。同一矿格仍有存量时，其覆盖的站位不变。
+            var comp = ___map?.GetComponent<DeepResourceGridTrackerComponent>();
+            comp?.NotifyPortionReserveChanged(c);
             bool isNonZero = __instance.CountAt(c) > 0;
-            if (isNonZero == __state || ___map == null)
+            if (isNonZero == __state)
                 return;
-            var comp = ___map.GetComponent<DeepResourceGridTrackerComponent>();
             comp?.NotifyCountChanged(c, isNonZero);
         }
     }

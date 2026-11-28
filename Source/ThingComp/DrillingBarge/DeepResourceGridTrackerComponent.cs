@@ -6,7 +6,7 @@ using Verse;
 namespace DMS_Legion
 {
     /// <summary>按地图索引保存每个候选站位附近的非空矿格数。站位是否能派工由工作分配器实时判断。</summary>
-    public class DeepResourceGridTrackerComponent : MapComponent
+    public partial class DeepResourceGridTrackerComponent : MapComponent
     {
         private readonly SortedDictionary<int, int> _coveringOreCounts = new();
         private List<IntVec3>? _candidateCells;

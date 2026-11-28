@@ -65,7 +65,7 @@ namespace DMS_Legion
                 return;
             if (!MapHasDrillingBarge())
                 return;
-            if (!DeepResourceGridTrackerComponent.HasAnyDeepResource(map))
+            if (!WorkGiver_DrillingBargeDeepDrill.HasDrillWork(map))
             {
                 ResetCache();
                 return;
@@ -84,7 +84,7 @@ namespace DMS_Legion
 
                 if (!WorkGiver_DrillingBargeDeepDrill.CanDrillAt(c, map))
                     continue;
-                if (!WorkGiver_DrillingBargeDeepDrill.CellHasValuableDeepResource(c, map))
+                if (!WorkGiver_DrillingBargeDeepDrill.HasDrillWorkAt(c, map))
                     continue;
                 _building.Add(c);
             }

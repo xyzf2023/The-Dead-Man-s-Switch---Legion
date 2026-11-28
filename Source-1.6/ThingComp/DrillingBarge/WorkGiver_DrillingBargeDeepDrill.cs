@@ -27,7 +27,7 @@ namespace DMS_Legion
             if (map == null || map.Biome == null || !map.Biome.hasBedrock)
                 return true;
             // 仅做地图级快速判断；有无可用目标由正式派工扫描决定，避免提前枚举一次。
-            return !DeepResourceGridTrackerComponent.HasAnyDeepResource(map);
+            return !HasDrillWork(map);
         }
 
         public override IEnumerable<IntVec3> PotentialWorkCellsGlobal(Pawn pawn)
@@ -42,7 +42,7 @@ namespace DMS_Legion
                 var cacheComp = DrillingBargeValidDrillCellsCacheComponent.GetOrCreate(map);
                 IReadOnlyList<IntVec3>? cached = cacheComp?.GetCachedCells();
                 if (cached != null)
-                    return cached;
+                    return map.GetComponent<DeepResourceGridTrackerComponent>().IncludePendingWorkCells(cached);
                 return Enumerable.Empty<IntVec3>();
             }
 
@@ -60,12 +60,19 @@ namespace DMS_Legion
                 return false;
             if (!c.InAllowedArea(pawn))
                 return false;
-            if (!CellHasValuableDeepResource(c, map, pawn))
+            if (!HasDrillWorkAt(c, map, pawn))
                 return false;
             if (!pawn.CanReserve(c, 1, -1, null, forced))
                 return false;
             return pawn.CanReach(c, PathEndMode.OnCell, MaxPathDanger(pawn));
         }
+
+        internal static bool HasDrillWork(Map map) => DeepResourceGridTrackerComponent.HasAnyDeepResource(map)
+            || map.GetComponent<DeepResourceGridTrackerComponent>().HasPendingPortions;
+
+        internal static bool HasDrillWorkAt(IntVec3 center, Map map, Pawn? pawn = null) =>
+            map.GetComponent<DeepResourceGridTrackerComponent>()?.HasPendingNear(center) == true
+            || CellHasValuableDeepResource(center, map, pawn);
 
         public override Job JobOnCell(Pawn pawn, IntVec3 cell, bool forced = false)
         {

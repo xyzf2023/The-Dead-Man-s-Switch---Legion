@@ -25,6 +25,7 @@ namespace DMS_Legion
                 return;
             // 仅更新已初始化的组件；依据写入后的实际数量判断，兼容 SetAt 的数量修正。
             var comp = ___map.GetComponent<DeepResourceGridTrackerComponent>();
+            comp?.NotifyPortionReserveChanged(c);
             comp?.NotifyCountChanged(__state, __instance.CountAt(c) > 0);
         }
     }
