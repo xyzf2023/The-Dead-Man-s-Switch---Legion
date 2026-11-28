@@ -87,7 +87,7 @@ namespace DMS_Legion
             bool hasResearch = DMSL_GameComponent_ClusterTransceiverResearchCache.GetOrCreate()?.ClusterTransceiverCompleted == true;
             int bandwidthPerBuilding = hasResearch ? 3 : 2;
 
-            _cachedBandwidth = 0;
+            int totalBandwidth = 0;
 
             List<Map> maps = Find.Maps;
             for (int i = 0; i < maps.Count; i++)
@@ -103,10 +103,11 @@ namespace DMS_Legion
                     var buffer = b.TryGetComp<CompBandwidthAmplifierBuffer>();
                     if (buffer == null || !buffer.AllowBandwidth)
                         continue;
-                    _cachedBandwidth += bandwidthPerBuilding;
+                    totalBandwidth += bandwidthPerBuilding;
                 }
             }
 
+            _cachedBandwidth = totalBandwidth;
             if (prev != _cachedBandwidth)
             {
                 _curStage = null;
