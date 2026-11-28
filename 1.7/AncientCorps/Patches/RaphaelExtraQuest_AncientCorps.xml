@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Patch>
+  <Operation Class="PatchOperationReplace">
+    <xpath>Defs/StorytellerDef[defName="DMSL_Storyteller_Raphael"]/comps/li[@Class="DMS_Legion.StorytellerCompProperties_RaphaelExtraQuest"]/questDefs/li[.="DMSAC_OpportunitySite_Facility"]</xpath>
+    <value>
+      <li MayRequire="Aoba.DeadManSwitch.AncientCorps">DMSAC_Installation_Facility</li>
+    </value>
+  </Operation>
+  <Operation Class="PatchOperationReplace">
+    <xpath>Defs/StorytellerDef[defName="DMSL_Storyteller_Raphael"]/comps/li[@Class="DMS_Legion.StorytellerCompProperties_RaphaelExtraQuest"]/questDefs/li[.="DMSAC_OpportunitySite_Graveyard"]</xpath>
+    <value>
+      <li MayRequire="Aoba.DeadManSwitch.AncientCorps">DMSAC_Installation_Field</li>
+    </value>
+  </Operation>
+  <Operation Class="PatchOperationReplace">
+    <xpath>Defs/StorytellerDef[defName="DMSL_Storyteller_Raphael"]/comps/li[@Class="DMS_Legion.StorytellerCompProperties_RaphaelExtraQuest"]/questDefs/li[.="DMSAC_OpportunitySite_LogisticTerminal"]</xpath>
+    <value>
+      <li MayRequire="Aoba.DeadManSwitch.AncientCorps">DMSAC_Installation_Logistic</li>
+    </value>
+  </Operation>
+</Patch>
