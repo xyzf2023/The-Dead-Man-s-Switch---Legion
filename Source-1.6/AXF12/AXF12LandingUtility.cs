@@ -36,7 +36,8 @@ namespace DMS_Legion.AXF12
         public static bool IsLoadedMap(Map? map) =>
             map != null && Find.Maps.Contains(map) && map.Parent != null && map.Parent.Map == map;
 
-        public static bool TryFindLandingCell(Map map, IntVec3 desired, ThingDef shuttleDef, out IntVec3 result)
+        public static bool TryFindLandingCell(Map map, IntVec3 desired, ThingDef shuttleDef, out IntVec3 result,
+            Rot4? rotation = null)
         {
             result = IntVec3.Invalid;
             if (!IsLoadedMap(map) || shuttleDef == null)
@@ -44,12 +45,13 @@ namespace DMS_Legion.AXF12
                 return false;
             }
 
+            Rot4 landingRotation = rotation.HasValue && rotation.Value.IsValid
+                ? rotation.Value : shuttleDef.defaultPlacingRot;
             if (!desired.IsValid || !desired.InBounds(map))
             {
                 desired = map.Center;
             }
 
-            Rot4 landingRotation = shuttleDef.defaultPlacingRot;
             if (CanLandAt(desired, map, shuttleDef, landingRotation))
             {
                 result = desired;
@@ -223,7 +225,8 @@ namespace DMS_Legion.AXF12
             var contents = new ActiveTransporterInfo { sentTransporterDef = shuttle.def };
             var pending = AXF12InterceptCache.GetOrCreate().QueueLanding(
                 new List<ActiveTransporterInfo> { contents }, __instance.Map, __instance.Map.Tile,
-                __instance.Position, shuttle.TryGetComp<CompShuttle>()?.Props.shipDef?.defName ?? "DMSL_AXF12_OffsetConfig");
+                __instance.Position, shuttle.TryGetComp<CompShuttle>()?.Props.shipDef?.defName ?? "DMSL_AXF12_OffsetConfig",
+                originRotation: shuttle.Rotation);
             // 入场动画已承担过拦截伤害，重试不能再扣一次。延迟重试也避免同 tick 再入场。
             pending.EndTick = Find.TickManager.TicksGame + 600;
             pending.FailedLandingAttempts = Math.Min(AXF12InterceptCache.LandingAttemptsBeforeCaravan - 1,

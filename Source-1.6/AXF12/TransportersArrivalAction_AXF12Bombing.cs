@@ -17,6 +17,7 @@ namespace DMS_Legion.AXF12
         private PlanetTile originTile;
         private PlanetTile targetTile;
         private IntVec3 originCell;
+        private Rot4 originRotation = Rot4.Invalid;
         private IntVec3 targetCell;
         private List<IntVec3>? targetCells;
         private bool multiPointBombing;
@@ -40,11 +41,13 @@ namespace DMS_Legion.AXF12
             IntVec3 targetCell,
             string supportTypeDefName,
             string transportShipDefName,
-            string worldObjectDefName)
+            string worldObjectDefName,
+            Rot4? originRotation = null)
         {
             this.originTile = originTile;
             this.targetTile = targetTile;
             this.originCell = originCell;
+            this.originRotation = originRotation ?? Rot4.Invalid;
             this.targetCell = targetCell;
             this.supportTypeDefName = supportTypeDefName;
             this.transportShipDefName = transportShipDefName;
@@ -62,11 +65,13 @@ namespace DMS_Legion.AXF12
             string supportTypeDefName,
             string transportShipDefName,
             string worldObjectDefName,
-            bool multiPointBombing)
+            bool multiPointBombing,
+            Rot4? originRotation = null)
         {
             this.originTile = originTile;
             this.targetTile = targetTile;
             this.originCell = originCell;
+            this.originRotation = originRotation ?? Rot4.Invalid;
             this.targetCells = targetCells;
             this.supportTypeDefName = supportTypeDefName;
             this.transportShipDefName = transportShipDefName;
@@ -134,6 +139,7 @@ namespace DMS_Legion.AXF12
             Scribe_Values.Look(ref originTile, "originTile");
             Scribe_Values.Look(ref targetTile, "targetTile");
             Scribe_Values.Look(ref originCell, "originCell");
+            Scribe_Values.Look(ref originRotation, "originRotation", Rot4.Invalid);
             Scribe_Values.Look(ref targetCell, "targetCell");
             Scribe_Collections.Look(ref targetCells, "targetCells", LookMode.Value);
             Scribe_Values.Look(ref multiPointBombing, "multiPointBombing", false);
@@ -166,6 +172,7 @@ namespace DMS_Legion.AXF12
 
         public PlanetTile OriginTile => originTile;
         public IntVec3 OriginCell => originCell;
+        public Rot4 OriginRotation => originRotation;
         public string TransportShipDefName => transportShipDefName ?? "DMSL_AXF12_OffsetConfig";
     }
 }
