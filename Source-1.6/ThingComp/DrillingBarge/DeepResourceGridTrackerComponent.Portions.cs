@@ -79,10 +79,12 @@ namespace DMS_Legion
 
         internal IEnumerable<IntVec3> IncludePendingWorkCells(IEnumerable<IntVec3> candidates)
         {
-            // 实验派工的候选列表分多帧重建。把所有未交完的矿格补进来，换机即可接手。
+            // 最后一单位原矿可能已支付多件成品。矿脉索引移除此格后仍须能派工交完尾数。
             HashSet<IntVec3>? extra = null;
             foreach (IntVec3 cell in _portions.Keys)
             {
+                if (map.deepResourceGrid.CountAt(cell) > 0)
+                    continue;
                 extra ??= new HashSet<IntVec3>();
                 for (int i = 0; i < DeepDrillUtility.NumCellsToScan; i++)
                 {

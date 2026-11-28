@@ -45,8 +45,6 @@
   <DMSL_Settings_EnableCommanderAutonomy_Desc>When enabled, player-controlled Commanders no longer require an overseer.</DMSL_Settings_EnableCommanderAutonomy_Desc>
   <DMSL_Commander_CannotControlAutonomous>This Commander is autonomous and does not require an overseer</DMSL_Commander_CannotControlAutonomous>
   <DMSL_Settings_MiscSection>Misc</DMSL_Settings_MiscSection>
-  <DMSL_Settings_EnableDrillingBargeExperimentalWorkLogic>Enable experimental drilling barge work logic</DMSL_Settings_EnableDrillingBargeExperimentalWorkLogic>
-  <DMSL_Settings_EnableDrillingBargeExperimentalWorkLogic_Desc>Enable this option if the drilling barge causes long freezes when searching for mineable minerals. It replaces the barge's search logic with a gentler, incremental scan.\n\nNote: Enabling this adds ongoing performance cost and longer delay before new veins are assigned. Do not enable unless you experience noticeable stutter.</DMSL_Settings_EnableDrillingBargeExperimentalWorkLogic_Desc>
   <DMSL_Settings_EnableExtraStopReconOption>Enable extra stop recon option</DMSL_Settings_EnableExtraStopReconOption>
   <DMSL_Settings_EnableExtraStopReconOption_Desc>Adds a button on the AXF-12 building and a "Stop recon" option in the comms console air support menu. Use these to stop maintaining the observed map when the world-map stop-observing button is missing.</DMSL_Settings_EnableExtraStopReconOption_Desc>
   <DMSL_Settings_AutoAddDigitalAngelFaction>Automatically add Electronic Angel faction</DMSL_Settings_AutoAddDigitalAngelFaction>

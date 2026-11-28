@@ -1,8 +1,3 @@
-// ============================================================================
-// 在 DeepResourceGrid.SetAt 时维护 DeepResourceGridTrackerComponent 的非零格计数，
-// 使 WorkGiver ShouldSkip 可 O(1) 判断“是否有可钻深矿”，避免无矿时全图扫描。
-// ============================================================================
-
 using HarmonyLib;
 using Verse;
 
@@ -21,12 +16,13 @@ namespace DMS_Legion
         [HarmonyPostfix]
         public static void Postfix(DeepResourceGrid __instance, Map ___map, IntVec3 c, bool __state)
         {
-            if (___map == null)
-                return;
-            // 仅更新已初始化的组件；依据写入后的实际数量判断，兼容 SetAt 的数量修正。
-            var comp = ___map.GetComponent<DeepResourceGridTrackerComponent>();
+            // 以原版写入后的实际数量为准。同一矿格仍有存量时，其覆盖的站位不变。
+            var comp = ___map?.GetComponent<DeepResourceGridTrackerComponent>();
             comp?.NotifyPortionReserveChanged(c);
-            comp?.NotifyCountChanged(__state, __instance.CountAt(c) > 0);
+            bool isNonZero = __instance.CountAt(c) > 0;
+            if (isNonZero == __state)
+                return;
+            comp?.NotifyCountChanged(c, isNonZero);
         }
     }
 }
