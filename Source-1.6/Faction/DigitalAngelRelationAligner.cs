@@ -37,11 +37,13 @@ namespace DMS_Legion
                 if (other == self || other == Faction.OfPlayer)
                     continue;
 
-                if (other.HostileTo(Faction.OfPlayer))
-                    self.SetRelationDirect(other, FactionRelationKind.Hostile, canSendHostilityLetter: sendLetters, reason: null, lookTarget: null);
-                else
-                    self.SetRelationDirect(other, FactionRelationKind.Neutral, canSendHostilityLetter: sendLetters, reason: null, lookTarget: null);
+                self.SetRelationDirect(other, TargetRelationKind(other, Faction.OfPlayer), canSendHostilityLetter: sendLetters, reason: null, lookTarget: null);
             }
+        }
+
+        internal static FactionRelationKind TargetRelationKind(Faction other, Faction player)
+        {
+            return other != player && other.HostileTo(player) ? FactionRelationKind.Hostile : FactionRelationKind.Neutral;
         }
     }
 }

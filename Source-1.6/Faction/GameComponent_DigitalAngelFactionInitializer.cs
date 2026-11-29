@@ -1,21 +1,20 @@
+using System;
+using System.Collections.Generic;
 using RimWorld;
+using RimWorld.Planet;
 using Verse;
 
 namespace DMS_Legion
 {
-    /// <summary>
-    /// 游戏级组件：在加载/新建存档时，按设置自动为缺少电子天使派系的存档补生成隐藏派系。
-    /// 每个存档仅处理一次，处理结果通过组件字段记录。
-    /// </summary>
+    /// <summary>为缺少电子天使的世界补建派系，只续办该次创建留下的关系。</summary>
     public class GameComponent_DigitalAngelFactionInitializer : GameComponent
     {
         private const string DigitalAngelFactionDefName = "DMSL_Faction_DigitalAngel";
 
-        /// <summary>
-        /// 本存档是否已经完成过“电子天使派系检测与补添加”流程。
-        /// 一旦为 true，后续加载该存档将不再重复扫描派系列表。
-        /// </summary>
+        // 沿用旧档标志。只有保存了待办的存档才会在派系已存在时继续处理关系。
         private bool digitalAngelFactionProcessed;
+        private int pendingFactionId = -1;
+        private List<PendingRelation>? pendingRelations;
 
         public GameComponent_DigitalAngelFactionInitializer(Game game)
         {
@@ -33,85 +32,211 @@ namespace DMS_Legion
             TryEnsureDigitalAngelFaction();
         }
 
-        /// <summary>
-        /// 检查当前世界是否已经存在电子天使派系；若不存在且设置允许，则创建一个隐藏派系并加入当前世界。
-        /// 整个流程在本存档生命周期内只执行一次，执行结果通过字段持久化。
-        /// </summary>
         private void TryEnsureDigitalAngelFaction()
         {
-            // 若本存档已经处理过，则不再进行任何检查
+            if (DMSL_ModSettings.settings?.autoAddDigitalAngelFaction != true)
+                return;
+
+            if (pendingRelations != null && pendingRelations.Count > 0)
+            {
+                // 待办绑定到原实例。派系已移除时，不把它的外交关系交给同 Def 的新派系。
+                Faction? owner = Find.FactionManager.AllFactionsListForReading.Find(f => f.loadID == pendingFactionId);
+                if (owner?.def?.defName == DigitalAngelFactionDefName)
+                    ApplyPendingRelations(owner);
+                else
+                    ClearPendingRelations();
+                return;
+            }
+
             if (digitalAngelFactionProcessed)
-            {
                 return;
-            }
 
-            // 读取 MOD 设置：关闭选项时不执行检测流程
-            var settings = DMSL_ModSettings.settings;
-            if (settings == null || !settings.autoAddDigitalAngelFaction)
-            {
-                return;
-            }
-
-            // 若当前世界已经存在电子天使派系，则仅标记为已处理
-            Faction? existing = FindExistingDigitalAngelFaction();
-            if (existing != null)
+            List<Faction> factions = Find.FactionManager.AllFactionsListForReading;
+            if (factions.Exists(f => f.def?.defName == DigitalAngelFactionDefName))
             {
                 digitalAngelFactionProcessed = true;
                 return;
             }
 
-            // 尝试通过 DefDatabase 获取对应的 FactionDef
             FactionDef? def = DefDatabase<FactionDef>.GetNamedSilentFail(DigitalAngelFactionDefName);
             if (def == null)
             {
                 Log.Warning($"[DMS_Legion] Failed to auto-add Digital Angel faction: cannot find FactionDef '{DigitalAngelFactionDefName}'.");
-                // 不标记为已处理，允许在后续加载中（例如补全缺失 Def 后）再次尝试
                 return;
             }
 
-            // 使用原版 FactionGenerator 生成一个隐藏派系实例
+            Faction player = Faction.OfPlayer;
+            if (player == null)
+                return;
+
             var parms = new FactionGeneratorParms(def, default(IdeoGenerationParms), hidden: true);
             Faction faction = FactionGenerator.NewGeneratedFaction(parms);
-
-            // 再次确保派系处于隐藏状态
             faction.hidden = true;
 
-            // 对齐电子天使与世界其他派系的关系（不发送信件，避免刷屏）
-            try
+            // 生成器已建立双向关系。在加入世界和发出外交通知之前，固定本次对象、原值及目标值。
+            pendingFactionId = faction.loadID;
+            pendingRelations = new List<PendingRelation>();
+            RememberRelation(faction, player, player);
+            foreach (Faction other in factions)
             {
-                DigitalAngelRelationAligner.AlignRelations(faction, sendLetters: false);
-            }
-            catch (System.Exception e)
-            {
-                Log.Warning($"[DMS_Legion] Error aligning Digital Angel faction relations: {e}");
+                if (other != player)
+                    RememberRelation(faction, other, player);
             }
 
-            // 正式将派系加入当前世界
             Find.FactionManager.Add(faction);
-
-            // 标记本存档已完成电子天使派系处理，后续加载不再重复扫描
             digitalAngelFactionProcessed = true;
+            ApplyPendingRelations(faction);
         }
 
-        /// <summary> 在当前世界中查找电子天使派系（基于 FactionDef.defName）。 </summary>
-        private static Faction? FindExistingDigitalAngelFaction()
+        private void RememberRelation(Faction owner, Faction other, Faction player)
         {
-            var all = Find.FactionManager.AllFactionsListForReading;
-            for (int i = 0; i < all.Count; i++)
+            try
             {
-                Faction f = all[i];
-                if (f != null && f.def != null && f.def.defName == DigitalAngelFactionDefName)
-                {
-                    return f;
-                }
+                FactionRelation? forward = owner.RelationWith(other, allowNull: true);
+                FactionRelation? reverse = other.RelationWith(owner, allowNull: true);
+                if (forward == null || reverse == null)
+                    throw new InvalidOperationException("生成派系后缺少原始双向关系。");
+
+                var entry = new PendingRelation(other.loadID, forward.kind, reverse.kind);
+                pendingRelations!.Add(entry);
+                entry.SetTarget(other, player);
             }
-            return null;
+            catch (Exception ex)
+            {
+                Log.Warning($"[DMS_Legion] 读取电子天使初始外交关系时发生异常。派系 {owner.loadID}/{other.loadID}\n{ex}");
+            }
+        }
+
+        private void ApplyPendingRelations(Faction owner)
+        {
+            List<Faction> factions = Find.FactionManager.AllFactionsListForReading;
+            pendingRelations!.RemoveAll(entry =>
+            {
+                Faction? other = factions.Find(f => f.loadID == entry.OtherId);
+                if (other == null)
+                    return true;
+
+                try
+                {
+                    return entry.Apply(owner, other);
+                }
+                catch (Exception ex)
+                {
+                    Log.Warning($"[DMS_Legion] 电子天使补建关系时发生异常。派系 {owner.loadID}/{other.loadID}\n{ex}");
+                    return entry.BothApplied;
+                }
+            });
+
+            if (pendingRelations.Count == 0)
+                ClearPendingRelations();
+        }
+
+        private void ClearPendingRelations()
+        {
+            pendingRelations = null;
+            pendingFactionId = -1;
+            digitalAngelFactionProcessed = true;
         }
 
         public override void ExposeData()
         {
             base.ExposeData();
             Scribe_Values.Look(ref digitalAngelFactionProcessed, "digitalAngelFactionProcessed", false);
+            if (Scribe.mode != LoadSaveMode.Saving || pendingRelations?.Count > 0)
+            {
+                Scribe_Values.Look(ref pendingFactionId, "pendingDigitalAngelFactionId", -1);
+                Scribe_Collections.Look(ref pendingRelations, "pendingDigitalAngelRelations", LookMode.Deep);
+            }
+        }
+
+        private sealed class PendingRelation : IExposable
+        {
+            private int otherId;
+            // 每一侧起初记录生成时的原值，成功写入后推进到目标值，供恢复时识别后来的外交变化。
+            private FactionRelationKind expectedForward;
+            private FactionRelationKind expectedReverse;
+            private FactionRelationKind target;
+            private bool targetKnown;
+
+            public int OtherId => otherId;
+            public bool BothApplied => targetKnown && expectedForward == target && expectedReverse == target;
+
+            public PendingRelation()
+            {
+            }
+
+            public PendingRelation(int otherId, FactionRelationKind forward, FactionRelationKind reverse)
+            {
+                this.otherId = otherId;
+                expectedForward = forward;
+                expectedReverse = reverse;
+            }
+
+            public void SetTarget(Faction other, Faction player)
+            {
+                target = DigitalAngelRelationAligner.TargetRelationKind(other, player);
+                targetKnown = true;
+            }
+
+            public bool Apply(Faction owner, Faction other)
+            {
+                FactionRelation forward = owner.RelationWith(other, allowNull: true);
+                FactionRelation reverse = other.RelationWith(owner, allowNull: true);
+                if (forward == null || reverse == null)
+                    throw new InvalidOperationException("待办中的双向派系关系缺失。");
+
+                if (owner.HasGoodwill && other.HasGoodwill)
+                    return true;
+
+                // 首次查询目标时若失败，只有双方仍为当时的原值才继续。
+                if (!targetKnown)
+                {
+                    if (forward.kind != expectedForward || reverse.kind != expectedReverse)
+                        return true;
+                    SetTarget(other, Faction.OfPlayer);
+                }
+
+                // 现值既非待办预期值也非目标，说明期间发生过外交变化，整对保留。
+                if ((forward.kind != expectedForward && forward.kind != target)
+                    || (reverse.kind != expectedReverse && reverse.kind != target))
+                    return true;
+
+                try
+                {
+                    if (forward.kind != target && reverse.kind != target)
+                        owner.SetRelationDirect(other, target, canSendHostilityLetter: false);
+                    else if (forward.kind != target)
+                        ApplyOneSide(owner, other, forward);
+                    else if (reverse.kind != target)
+                        ApplyOneSide(other, owner, reverse);
+                }
+                finally
+                {
+                    // 原版先写 kind 再通知；即使通知中途抛错，已写的一侧也不再通知。
+                    if (forward.kind == target)
+                        expectedForward = target;
+                    if (reverse.kind == target)
+                        expectedReverse = target;
+                }
+
+                return BothApplied;
+            }
+
+            private void ApplyOneSide(Faction from, Faction to, FactionRelation relation)
+            {
+                FactionRelationKind previous = relation.kind;
+                relation.kind = target;
+                from.Notify_RelationKindChanged(to, previous, false, null, GlobalTargetInfo.Invalid, out _);
+            }
+
+            public void ExposeData()
+            {
+                Scribe_Values.Look(ref otherId, "otherFactionId", -1);
+                Scribe_Values.Look(ref expectedForward, "expectedForward");
+                Scribe_Values.Look(ref expectedReverse, "expectedReverse");
+                Scribe_Values.Look(ref target, "target");
+                Scribe_Values.Look(ref targetKnown, "targetKnown", true);
+            }
         }
     }
 }
