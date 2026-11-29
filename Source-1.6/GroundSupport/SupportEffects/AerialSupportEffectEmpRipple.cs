@@ -307,6 +307,8 @@ namespace DMS_Legion.GroundSupport.SupportEffects
     /// </summary>
     public class EmpRippleSequence : IExposable
     {
+        private const string EffectLogName = "EMP 波纹";
+
         private IntVec3 center;
         private float currentRadius;
         /// <summary>本 tick 推进前保存的真实波前半径，与推进后的 currentRadius 共同定义效果层扫过区间。</summary>
@@ -389,36 +391,76 @@ namespace DMS_Legion.GroundSupport.SupportEffects
             }
         }
 
-        private void ProcessPendingMechanoidStuns(int tickGame, int disableTicks)
+        private void ProcessPendingMechanoidStuns(Map mapVal, int tickGame, int disableTicks, bool flush = false)
         {
             if (pendingMechanoidStuns == null || pendingMechanoidStuns.Count == 0)
                 return;
-            DamageInfo empDinfoForStun = new DamageInfo(DamageDefOf.EMP, (float)disableTicks / 30f, -1f, -1f, null, null, null, DamageInfo.SourceCategory.ThingOrUnknown, null, true, true, QualityCategory.Normal, true, false);
+
+            DamageInfo empDinfo = new DamageInfo(DamageDefOf.EMP, (float)disableTicks / 30f, -1f, -1f, null, null, null, DamageInfo.SourceCategory.ThingOrUnknown, null, true, true, QualityCategory.Normal, true, false);
+            List<PendingMechanoidStun>? due = null;
+            // 保留入队顺序，在触发眩晕回调前消费本次待办。
             pendingMechanoidStuns.RemoveAll(entry =>
             {
-                if (entry.applyAtTick > tickGame) return false;
-                if (entry.pawn == null || entry.pawn.Destroyed || !entry.pawn.Spawned) return true;
-                try
-                {
-                    entry.pawn.stances?.stunner?.Notify_DamageApplied(empDinfoForStun);
-                }
-                catch { }
+                if (entry == null)
+                    return true;
+                if (!flush && entry.applyAtTick > tickGame)
+                    return false;
+                (due ??= new List<PendingMechanoidStun>()).Add(entry);
                 return true;
             });
+            if (due == null)
+                return;
+
+            string stage = flush ? "末圈结算延迟眩晕" : "到期结算延迟眩晕";
+            foreach (PendingMechanoidStun entry in due)
+            {
+                Pawn? pawn = entry.pawn;
+                if (pawn == null)
+                    continue;
+
+                IntVec3 cell = IntVec3.Invalid;
+                Map targetMap = mapVal;
+                try
+                {
+                    cell = pawn.Position;
+                    if (!CanApplyMechanoidStun(pawn))
+                        continue;
+
+                    targetMap = pawn.Map ?? mapVal;
+                    pawn.stances?.stunner?.Notify_DamageApplied(empDinfo);
+                }
+                catch (Exception exception)
+                {
+                    AerialSupportWaveErrorLog.Report(EffectLogName, stage, pawn, targetMap, cell, exception);
+                }
+            }
         }
 
-        private void FlushPendingMechanoidStuns(int disableTicks)
+        private static bool CanApplyMechanoidStun(Pawn pawn)
         {
-            if (pendingMechanoidStuns == null || pendingMechanoidStuns.Count == 0)
-                return;
-            DamageInfo empDinfoEnd = new DamageInfo(DamageDefOf.EMP, (float)disableTicks / 30f, -1f, -1f, null, null, null, DamageInfo.SourceCategory.ThingOrUnknown, null, true, true, QualityCategory.Normal, true, false);
-            foreach (PendingMechanoidStun entry in pendingMechanoidStuns)
+            return !pawn.Destroyed && pawn.Spawned && pawn.health?.Dead != true;
+        }
+
+        private static void TryDamageConsciousnessPart(Pawn pawn, int configuredAmount, Map mapVal, IntVec3 cell)
+        {
+            try
             {
-                if (entry.pawn == null || entry.pawn.Destroyed || !entry.pawn.Spawned) continue;
-                try { entry.pawn.stances?.stunner?.Notify_DamageApplied(empDinfoEnd); }
-                catch { }
+                BodyPartRecord? consciousnessPart = pawn.health?.hediffSet?.GetBrain();
+                if (consciousnessPart == null)
+                    return;
+
+                DamageDef? nuclearEmpDef = DefDatabase<DamageDef>.GetNamedSilentFail("DMSL_Damage_NuclearEMP") ?? DamageDefOf.EMP;
+                if (nuclearEmpDef == null)
+                    return;
+
+                int amount = configuredAmount > 0 ? configuredAmount : 1000;
+                DamageInfo dinfo = new DamageInfo(nuclearEmpDef, amount, -1f, -1f, null, consciousnessPart, null, DamageInfo.SourceCategory.ThingOrUnknown, null, true, true, QualityCategory.Normal, true, false);
+                pawn.TakeDamage(dinfo);
             }
-            pendingMechanoidStuns.Clear();
+            catch (Exception exception)
+            {
+                AerialSupportWaveErrorLog.Report(EffectLogName, "意识部位伤害", pawn, mapVal, cell, exception);
+            }
         }
 
         private void ApplyRippleEffectsForSweptCells(
@@ -440,57 +482,66 @@ namespace DMS_Legion.GroundSupport.SupportEffects
                 thingsAtCellBuffer.AddRange(mapVal.thingGrid.ThingsListAt(cell));
                 foreach (Thing thing in thingsAtCellBuffer)
                 {
-                    if (thing == null || thing.Destroyed) continue;
-                    int id = thing.thingIDNumber;
-                    if (thingIdToLastHitTick.TryGetValue(id, out int lastTick))
-                    {
-                        if (cooldownTicks <= 0)
-                            continue;
-                        if ((tickGame - lastTick) < cooldownTicks)
-                            continue;
-                    }
-                    thingIdToLastHitTick[id] = tickGame;
+                    if (thing == null)
+                        continue;
 
-                    if (thing is Pawn pawn && pawn.RaceProps != null && pawn.RaceProps.IsMechanoid)
+                    string stage = "判断目标状态";
+                    try
                     {
-                        if (props.damageConsciousnessPart && pawn.health?.hediffSet != null)
+                        if (thing.Destroyed)
+                            continue;
+
+                        int id = thing.thingIDNumber;
+                        if (thingIdToLastHitTick.TryGetValue(id, out int lastTick)
+                            && (cooldownTicks <= 0 || (tickGame - lastTick) < cooldownTicks))
+                            continue;
+                        thingIdToLastHitTick[id] = tickGame;
+
+                        if (thing is Pawn pawn)
                         {
-                            BodyPartRecord? consciousnessPart = pawn.health.hediffSet.GetBrain();
-                            if (consciousnessPart != null)
+                            stage = "判断机械体资格";
+                            if (pawn.RaceProps?.IsMechanoid != true)
+                                continue;
+                            if (props.damageConsciousnessPart)
+                                TryDamageConsciousnessPart(pawn, props.consciousnessPartDamageAmount, mapVal, cell);
+
+                            int delay = props.mechanoidStunDelayTicks;
+                            stage = delay > 0 ? "安排延迟眩晕" : "立即眩晕";
+                            if (!CanApplyMechanoidStun(pawn))
+                                continue;
+
+                            if (delay > 0)
                             {
-                                DamageDef? nuclearEmpDef = DefDatabase<DamageDef>.GetNamedSilentFail("DMSL_Damage_NuclearEMP") ?? DamageDefOf.EMP;
-                                int amount = props.consciousnessPartDamageAmount > 0 ? props.consciousnessPartDamageAmount : 1000;
-                                if (nuclearEmpDef != null)
-                                {
-                                    DamageInfo dinfo = new DamageInfo(nuclearEmpDef, amount, -1f, -1f, null, consciousnessPart, null, DamageInfo.SourceCategory.ThingOrUnknown, null, true, true, QualityCategory.Normal, true, false);
-                                    try { pawn.TakeDamage(dinfo); }
-                                    catch { }
-                                }
+                                pendingMechanoidStuns ??= new List<PendingMechanoidStun>();
+                                pendingMechanoidStuns.Add(new PendingMechanoidStun(pawn, tickGame + delay));
+                            }
+                            else
+                            {
+                                pawn.stances?.stunner?.Notify_DamageApplied(empDinfo);
                             }
                         }
-                        int delay = props.mechanoidStunDelayTicks > 0 ? props.mechanoidStunDelayTicks : 0;
-                        if (delay > 0)
+                        else if (thing is Building)
                         {
-                            if (pendingMechanoidStuns == null) pendingMechanoidStuns = new List<PendingMechanoidStun>();
-                            pendingMechanoidStuns.Add(new PendingMechanoidStun(pawn, tickGame + delay));
-                        }
-                        else if (pawn.stances?.stunner != null)
-                        {
-                            pawn.stances.stunner.Notify_DamageApplied(empDinfo);
-                        }
-                        continue;
-                    }
+                            stage = "判断建筑眩晕资格";
+                            CompStunnable? stun = thing.TryGetComp<CompStunnable>();
+                            if (stun != null && stun.CanBeStunnedByDamage(DamageDefOf.EMP))
+                            {
+                                stage = "施加建筑眩晕";
+                                stun.ApplyDamage(empDinfo);
+                                continue;
+                            }
 
-                    if (thing is Building)
-                    {
-                        CompStunnable? stun = thing.TryGetComp<CompStunnable>();
-                        if (stun != null && stun.CanBeStunnedByDamage(DamageDefOf.EMP))
-                        {
-                            stun.ApplyDamage(empDinfo);
-                            continue;
+                            stage = "判断建筑断电资格";
+                            if (props.disablePowerBuildings && thing.TryGetComp<CompPowerTrader>() != null && controller != null)
+                            {
+                                stage = "登记建筑断电";
+                                controller.RegisterPowerSuppressed(thing, untilTick);
+                            }
                         }
-                        if (props.disablePowerBuildings && thing.TryGetComp<CompPowerTrader>() != null && controller != null)
-                            controller.RegisterPowerSuppressed(thing, untilTick);
+                    }
+                    catch (Exception exception)
+                    {
+                        AerialSupportWaveErrorLog.Report(EffectLogName, stage, thing, mapVal, cell, exception);
                     }
                 }
             }
@@ -786,7 +837,7 @@ namespace DMS_Legion.GroundSupport.SupportEffects
                 return false;
             }
 
-            ProcessPendingMechanoidStuns(tickGame, disableTicks);
+            ProcessPendingMechanoidStuns(mapVal, tickGame, disableTicks);
 
             float speed = props.expandSpeedCellsPerTick > 0f ? props.expandSpeedCellsPerTick : 0.5f;
 
@@ -800,7 +851,7 @@ namespace DMS_Legion.GroundSupport.SupportEffects
 
             if (currentRadius >= maxR)
             {
-                FlushPendingMechanoidStuns(disableTicks);
+                ProcessPendingMechanoidStuns(mapVal, tickGame, disableTicks, flush: true);
                 if (props.ringFadeOutTicks > 0)
                 {
                     isFadingOut = true;

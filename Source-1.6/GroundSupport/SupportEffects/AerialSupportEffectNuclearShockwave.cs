@@ -316,6 +316,7 @@ namespace DMS_Legion.GroundSupport.SupportEffects
                             continue;
                     }
 
+                    // 施伤后的回调仍可能抛错，本次尝试继续占用原有冷却。
                     thingIdToLastHitTick[id] = now;
                     toDamageBuffer.Add(thing);
                 }
@@ -341,8 +342,14 @@ namespace DMS_Legion.GroundSupport.SupportEffects
                     Thing thing = toDamageBuffer[j];
                     if (thing != null && !thing.Destroyed && thing.Spawned)
                     {
-                        try { thing.TakeDamage(dinfo); }
-                        catch { }
+                        try
+                        {
+                            thing.TakeDamage(dinfo);
+                        }
+                        catch (Exception ex)
+                        {
+                            AerialSupportWaveErrorLog.Report(damageDef.defName, "施加伤害", thing, mapVal, cell, ex);
+                        }
                     }
                 }
             }
