@@ -31,23 +31,13 @@ namespace DMS_Legion
     [HarmonyPatch(typeof(CompProjectileInterceptor), "CompTick")]
     public static class CompProjectileInterceptor_CompTick_Patch
     {
-        static AccessTools.FieldRef<CompProjectileInterceptor, int> currentHitPointsField = 
-            AccessTools.FieldRefAccess<CompProjectileInterceptor, int>("currentHitPoints");
-        
         static void Postfix(CompProjectileInterceptor __instance)
         {
             if (__instance?.parent == null) return;
             var controller = __instance.parent.TryGetComp<CompTimedShieldController>();
             if (controller?.Props != null)
             {
-                try
-                {
-                    currentHitPointsField(__instance) = controller.GetHitPointsFromTime();
-                }
-                catch
-                {
-                    // 如果字段访问失败，忽略错误
-                }
+                __instance.currentHitPoints = controller.GetHitPointsFromTime();
             }
         }
     }
@@ -55,23 +45,13 @@ namespace DMS_Legion
     [HarmonyPatch(typeof(CompProjectileInterceptor), "CheckIntercept")]
     public static class CompProjectileInterceptor_CheckIntercept_Patch
     {
-        static AccessTools.FieldRef<CompProjectileInterceptor, int> currentHitPointsField = 
-            AccessTools.FieldRefAccess<CompProjectileInterceptor, int>("currentHitPoints");
-        
         static void Postfix(CompProjectileInterceptor __instance, ref bool __result)
         {
             if (!__result || __instance?.parent == null) return;
             var controller = __instance.parent.TryGetComp<CompTimedShieldController>();
             if (controller?.Props != null && controller.IsShieldActive)
             {
-                try
-                {
-                    currentHitPointsField(__instance) = controller.GetHitPointsFromTime();
-                }
-                catch
-                {
-                    // 如果字段访问失败，忽略错误
-                }
+                __instance.currentHitPoints = controller.GetHitPointsFromTime();
             }
         }
     }
