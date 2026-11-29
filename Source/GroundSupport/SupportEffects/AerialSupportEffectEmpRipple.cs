@@ -307,14 +307,11 @@ namespace DMS_Legion.GroundSupport.SupportEffects
     /// </summary>
     public class EmpRippleSequence : IExposable
     {
-        private const float CellHitPadding = 0.75f;
-
         private IntVec3 center;
         private float currentRadius;
         /// <summary>本 tick 推进前保存的真实波前半径，与推进后的 currentRadius 共同定义效果层扫过区间。</summary>
         private float previousRadius;
-        /// <summary>本次序列中已对格子施加过实际 EMP 效果的地图格索引（padding 与厚环视觉可能造成重复覆盖，用于避免重复处理）。</summary>
-        private HashSet<int> processedCellIndices = new HashSet<int>();
+        private readonly AerialSupportWaveProgress waveProgress = new AerialSupportWaveProgress();
         private Dictionary<int, int> thingIdToLastHitTick = new Dictionary<int, int>();
         private CompProperties_AerialSupportEffect_EmpRipple? props = null;
         private Map? map = null;
@@ -353,7 +350,6 @@ namespace DMS_Legion.GroundSupport.SupportEffects
             this.map = map;
             this.currentRadius = 0f;
             this.previousRadius = 0f;
-            this.processedCellIndices = new HashSet<int>();
             this.isFadingOut = false;
             this.fadeOutElapsedTicks = 0;
         }
@@ -363,14 +359,7 @@ namespace DMS_Legion.GroundSupport.SupportEffects
             Scribe_Values.Look(ref center, "center");
             Scribe_Values.Look(ref currentRadius, "currentRadius", 0f);
             Scribe_Values.Look(ref previousRadius, "previousRadius", 0f);
-            List<int>? processedCellIndicesList = null;
-            if (Scribe.mode == LoadSaveMode.Saving && processedCellIndices != null)
-                processedCellIndicesList = new List<int>(processedCellIndices);
-            Scribe_Collections.Look(ref processedCellIndicesList, "processedCellIndices", LookMode.Value);
-            if (Scribe.mode == LoadSaveMode.LoadingVars)
-                processedCellIndices = processedCellIndicesList != null
-                    ? new HashSet<int>(processedCellIndicesList)
-                    : new HashSet<int>();
+            waveProgress.ExposeData();
             List<int>? keysList = null;
             List<int>? valuesList = null;
             if (Scribe.mode == LoadSaveMode.Saving && thingIdToLastHitTick != null)
@@ -398,8 +387,6 @@ namespace DMS_Legion.GroundSupport.SupportEffects
                     thingIdToLastHitTick = new Dictionary<int, int>();
                 if (pendingMechanoidStuns == null)
                     pendingMechanoidStuns = new List<PendingMechanoidStun>();
-                if (processedCellIndices == null)
-                    processedCellIndices = new HashSet<int>();
                 empRingDrawCells.Clear();
             }
         }
@@ -449,18 +436,8 @@ namespace DMS_Legion.GroundSupport.SupportEffects
             int untilTick = tickGame + disableTicks;
             int cooldownTicks = props.effectCooldownTicks;
 
-            foreach (IntVec3 cell in AerialSupportWaveUtility.AnnulusCandidates(center,
-                fromRadius - CellHitPadding, toRadius + CellHitPadding, mapVal.Size))
+            foreach (IntVec3 cell in waveProgress.SweptCells(mapVal, center, fromRadius, toRadius))
             {
-                if (!cell.InBounds(mapVal)) continue;
-                float dist = (cell - center).LengthHorizontal;
-                if (!(fromRadius - CellHitPadding < dist && dist <= toRadius + CellHitPadding))
-                    continue;
-                int cellIndex = mapVal.cellIndices.CellToIndex(cell);
-                if (processedCellIndices.Contains(cellIndex))
-                    continue;
-                processedCellIndices.Add(cellIndex);
-
                 thingsAtCellBuffer.Clear();
                 thingsAtCellBuffer.AddRange(mapVal.thingGrid.ThingsListAt(cell));
                 foreach (Thing thing in thingsAtCellBuffer)
