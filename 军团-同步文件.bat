@@ -70,14 +70,10 @@ if not exist "%DST_ROOT%\" (
     goto :fail
 )
 
-set "STAGE=%TEMP%\DMSL-release-%RANDOM%-%RANDOM%"
-if exist "%STAGE%\" (
-    echo [ERROR] Temporary staging folder already exists: %STAGE%
-    set "STAGE="
-    goto :fail
-)
-mkdir "%STAGE%"
+set "STAGE_CANDIDATE=%TEMP%\DMSL-release-%RANDOM%-%RANDOM%"
+mkdir "%STAGE_CANDIDATE%"
 if errorlevel 1 goto :fail
+set "STAGE=%STAGE_CANDIDATE%"
 
 echo [1/4] Staging allowlisted mod files...
 for %%D in (About Defs Content 1.6 1.7) do (
