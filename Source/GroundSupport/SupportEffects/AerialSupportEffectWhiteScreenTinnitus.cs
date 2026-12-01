@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-using RimWorld;
 using UnityEngine;
 using Verse;
 using Verse.Sound;
@@ -8,8 +5,7 @@ using Verse.Sound;
 namespace DMS_Legion.GroundSupport.SupportEffects
 {
     /// <summary>
-    /// 空中支援效果：白屏 + 耳鸣（类似歼星武器到达结局）
-    /// 仅当触发时玩家视角在执行地图上时：白屏渐显 → 保持 → 渐隐；同时禁用游戏音频一段时间并播放指定音效。
+    /// 空中支援抵达时的白屏与耳鸣效果，仅在玩家观看来源地图时触发及显示。
     /// </summary>
     public class CompProperties_AerialSupportEffect_WhiteScreenTinnitus : CompProperties
     {
@@ -39,13 +35,11 @@ namespace DMS_Legion.GroundSupport.SupportEffects
         public CompProperties_AerialSupportEffect_WhiteScreenTinnitus Props => (CompProperties_AerialSupportEffect_WhiteScreenTinnitus)props;
 
         /// <summary>
-        /// 执行效果（静态）：若当前玩家视角在执行地图上，则启动白屏与静音+耳鸣序列。
+        /// 玩家正在观看支援地图时，启动白屏与耳鸣序列。
         /// </summary>
         public static void ExecuteEffect(IntVec3 targetPos, AerialSupportTypeDef supportType, Map map, CompProperties_AerialSupportEffect_WhiteScreenTinnitus props)
         {
-            if (map == null || props == null)
-                return;
-            if (Find.CurrentMap != map)
+            if (props == null || !SoundMuteState.IsWatchingEffectMap(map))
                 return;
 
             Game? game = Current.Game;
@@ -55,12 +49,12 @@ namespace DMS_Legion.GroundSupport.SupportEffects
                 controller = new WhiteScreenTinnitusController(game);
                 game.components.Add(controller);
             }
-            controller?.StartSequence(props);
+            controller?.StartSequence(map, targetPos, props);
         }
     }
 
     /// <summary>
-    /// 白屏 + 静音/耳鸣 全局控制器：持有一个活跃序列，每 tick 更新状态，每帧在 GameComponentOnGUI 中绘制白屏。
+    /// 管理活跃的白屏与耳鸣序列，按游戏 tick 更新并绘制白屏。
     /// </summary>
     public class WhiteScreenTinnitusController : GameComponent
     {
@@ -87,17 +81,21 @@ namespace DMS_Legion.GroundSupport.SupportEffects
             activeRequest.Draw();
         }
 
-        public void StartSequence(CompProperties_AerialSupportEffect_WhiteScreenTinnitus props)
+        public void StartSequence(Map map, IntVec3 targetPos, CompProperties_AerialSupportEffect_WhiteScreenTinnitus props)
         {
-            activeRequest = new WhiteScreenTinnitusRequest(props);
+            activeRequest = new WhiteScreenTinnitusRequest(map, targetPos, props);
         }
     }
 
     /// <summary>
-    /// 单次白屏+耳鸣请求：记录开始 tick，按 fadeIn / hold / fadeOut 计算当前 alpha 并绘制；到达时播放耳鸣音效（静音由 SpawnEffect 在贴图出现时触发）。
+    /// 单次白屏与耳鸣请求，离开来源地图时仍按原定时间推进。
     /// </summary>
     public class WhiteScreenTinnitusRequest : IExposable
     {
+        internal const string SoundMarker = "DMSL_WhiteScreenTinnitus";
+
+        private int sourceMapId = -1;
+        private IntVec3 targetPos;
         private int startTick;
         private int fadeInTicks;
         private int holdTicks;
@@ -105,20 +103,28 @@ namespace DMS_Legion.GroundSupport.SupportEffects
         private string? soundDefDefName;
         private bool soundPlayed;
 
+        private int ElapsedTicks => Find.TickManager.TicksGame - startTick;
+        private int TotalTicks => fadeInTicks + holdTicks + fadeOutTicks;
+
+        private Map? WatchedSourceMap => SoundMuteState.GetWatchedEffectMap(sourceMapId);
+
         public WhiteScreenTinnitusRequest() { }
 
-        public WhiteScreenTinnitusRequest(CompProperties_AerialSupportEffect_WhiteScreenTinnitus props)
+        public WhiteScreenTinnitusRequest(Map map, IntVec3 targetPos, CompProperties_AerialSupportEffect_WhiteScreenTinnitus props)
         {
+            sourceMapId = map.uniqueID;
+            this.targetPos = targetPos;
             startTick = Find.TickManager.TicksGame;
             fadeInTicks = props.whiteScreenFadeInTicks > 0 ? props.whiteScreenFadeInTicks : 60;
             holdTicks = props.whiteScreenHoldTicks >= 0 ? props.whiteScreenHoldTicks : 180;
             fadeOutTicks = props.whiteScreenFadeOutTicks > 0 ? props.whiteScreenFadeOutTicks : 120;
             soundDefDefName = string.IsNullOrEmpty(props.soundDefDefName) ? "DMSL_AerialRaid_NuclearTinnitus" : props.soundDefDefName;
-            soundPlayed = false;
         }
 
         public void ExposeData()
         {
+            Scribe_Values.Look(ref sourceMapId, "sourceMapId", -1);
+            Scribe_Values.Look(ref targetPos, "targetPos", IntVec3.Invalid);
             Scribe_Values.Look(ref startTick, "startTick");
             Scribe_Values.Look(ref fadeInTicks, "fadeInTicks", 60);
             Scribe_Values.Look(ref holdTicks, "holdTicks", 180);
@@ -130,28 +136,48 @@ namespace DMS_Legion.GroundSupport.SupportEffects
         /// <summary>返回 true 表示序列已结束，可移除</summary>
         public bool Tick()
         {
-            int elapsed = Find.TickManager.TicksGame - startTick;
+            if (sourceMapId < 0 || ElapsedTicks >= TotalTicks)
+                return true;
+
             if (!soundPlayed)
             {
+                // 首次处理时消费播放机会，返回地图后不会补播。
                 soundPlayed = true;
-                SoundDef? def = DefDatabase<SoundDef>.GetNamedSilentFail(soundDefDefName ?? "DMSL_AerialRaid_NuclearTinnitus");
-                if (def != null)
-                {
-                    try { SoundStarter.PlayOneShotOnCamera(def, null); }
-                    catch { }
-                }
+                PlayTinnitus();
             }
 
-            int totalTicks = fadeInTicks + holdTicks + fadeOutTicks;
-            return elapsed >= totalTicks;
+            return false;
+        }
+
+        private void PlayTinnitus()
+        {
+            Map? map = WatchedSourceMap;
+            if (map == null)
+                return;
+
+            SoundDef? def = DefDatabase<SoundDef>.GetNamedSilentFail(soundDefDefName ?? "DMSL_AerialRaid_NuclearTinnitus");
+            if (def == null)
+                return;
+
+            // 原版按来源地图结束一次性音效，采样仍按音效定义的 onCamera 设置播放。
+            SoundInfo info = SoundInfo.InMap(new TargetInfo(targetPos, map));
+            info.SetParameter(SoundMarker, 1f);
+            try
+            {
+                def.PlayOneShot(info);
+            }
+            catch (System.Exception exception)
+            {
+                Log.ErrorOnce($"[DMS_Legion] 播放核打击耳鸣 {def.defName} 失败：{exception}", Gen.HashCombineInt(GenText.StableStringHash(SoundMarker), def.shortHash));
+            }
         }
 
         /// <summary>根据当前 tick 计算白屏 alpha (0~1)，并在 OnGUI 中绘制全屏白底</summary>
         public void Draw()
         {
-            int elapsed = Find.TickManager.TicksGame - startTick;
-            int totalTicks = fadeInTicks + holdTicks + fadeOutTicks;
-            if (elapsed >= totalTicks) return;
+            int elapsed = ElapsedTicks;
+            if (elapsed >= TotalTicks || WatchedSourceMap == null)
+                return;
 
             float alpha;
             if (elapsed < fadeInTicks)
