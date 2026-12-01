@@ -9,6 +9,24 @@ namespace DMS_Legion.AXF12
 {
     public static class AXF12LandingUtility
     {
+        internal const string IncomingDefName = "DMSL_AXF12_OffsetConfigIncoming";
+
+        internal static Thing? FindShuttle(Skyfaller incoming) =>
+            incoming.innerContainer.FirstOrDefault(t => t.def.defName == "DMSL_AXF12_OffsetConfig");
+
+        private static RoofDef? FindThickRoof(CellRect rect, Map map)
+        {
+            foreach (IntVec3 cell in rect)
+            {
+                RoofDef roof = map.roofGrid.RoofAt(cell);
+                if (roof?.isThickRoof == true) return roof;
+            }
+            return null;
+        }
+
+        internal static bool IncomingHasThickRoof(Skyfaller incoming) =>
+            FindThickRoof(incoming.OccupiedRect().ClipInsideMap(incoming.Map), incoming.Map) != null;
+
         /// <summary>完整转移原实例；转移回调在移除之后抛异常时，将尚未被接管的内容放回来源。</summary>
         internal static bool TryTransferPreservingSource(Thing thing, ThingOwner source, ThingOwner destination)
         {
@@ -110,9 +128,10 @@ namespace DMS_Legion.AXF12
         private static string? GetLandingBlocker(IntVec3 cell, Map map, ThingDef shuttleDef, Rot4 rotation,
             bool report, Skyfaller? incoming = null)
         {
-            // 入场动画的占地比机身大，在地图边缘还须容得下动画本身。
             var skyfallerDef = shuttleDef.GetCompProperties<CompProperties_Shuttle>()?.shipDef?.arrivingSkyfaller;
-            if (skyfallerDef != null && !GenAdj.OccupiedRect(cell, Rot4.North, skyfallerDef.size).InBounds(map))
+            CellRect incomingRect = skyfallerDef == null ? CellRect.Empty :
+                GenAdj.OccupiedRect(cell, skyfallerDef.rotatable ? rotation : Rot4.North, skyfallerDef.size);
+            if (skyfallerDef != null && !incomingRect.InBounds(map))
                 return report ? (string)"OutOfBounds".Translate().CapitalizeFirst() : string.Empty;
 
             foreach (IntVec3 occupied in GenAdj.OccupiedRect(cell, rotation, shuttleDef.size))
@@ -126,6 +145,10 @@ namespace DMS_Legion.AXF12
 
             if (!GenSpawn.CanSpawnAt(shuttleDef, cell, map, rotation))
                 return report ? (string)"MessageTransportPodsDestinationIsInvalid".Translate() : string.Empty;
+
+            // 只有机身可放置的候选才扫描整块入场占地，避免全图搜索时反复检查明显受阻的位置。
+            if (skyfallerDef?.defName == IncomingDefName && FindThickRoof(incomingRect, map) is RoofDef thickRoof)
+                return report ? (string)"BlockedBy".Translate(thickRoof).CapitalizeFirst() : string.Empty;
             return null;
         }
 
@@ -155,7 +178,7 @@ namespace DMS_Legion.AXF12
             RoofDef roof = cell.GetRoof(map);
             if (roof != null && (roof.isNatural || roof.isThickRoof))
             {
-                return report ? (string)"MessageTransportPodsDestinationIsInvalid".Translate().CapitalizeFirst() : string.Empty;
+                return report ? (string)"BlockedBy".Translate(roof).CapitalizeFirst() : string.Empty;
             }
 
             List<Thing> thingList = cell.GetThingList(map);
@@ -185,18 +208,23 @@ namespace DMS_Legion.AXF12
         }
     }
 
-    /// <summary>原版 Impact 在 SpawnThings 之后会销毁未放置成功的剩余物体，AXF-12 必须先回收。</summary>
+    [HarmonyPatch(typeof(Skyfaller), "HitRoof")]
+    internal static class AXF12Landing_HitRoof_Patch
+    {
+        // 厚岩顶可能压毁整个入场实体。暂缓穿顶，障碍消失时仍由原版处理薄顶。
+        public static bool Prefix(Skyfaller __instance) =>
+            __instance.def.defName != AXF12LandingUtility.IncomingDefName ||
+            !AXF12LandingUtility.IncomingHasThickRoof(__instance);
+    }
+
     [HarmonyPatch(typeof(Skyfaller), "SpawnThings")]
     public static class AXF12Landing_SpawnThings_Patch
     {
-        public static bool Prefix(Skyfaller __instance, out int __state)
+        public static bool Prefix(Skyfaller __instance)
         {
-            __state = 0;
-            if (__instance.def?.defName != "DMSL_AXF12_OffsetConfigIncoming") return true;
-            var shuttle = __instance.innerContainer.FirstOrDefault(t => t.def.defName == "DMSL_AXF12_OffsetConfig");
-            var comp = shuttle?.TryGetComp<Comp_AXF12ReconLaunch>();
-            __state = comp?.FailedReturnLandingAttempts ?? 0;
-            if (shuttle == null || comp?.ReturnLandingInProgress != true) return true;
+            if (__instance.def.defName != AXF12LandingUtility.IncomingDefName) return true;
+            var shuttle = AXF12LandingUtility.FindShuttle(__instance);
+            if (shuttle?.TryGetComp<Comp_AXF12ReconLaunch>()?.ReturnLandingInProgress != true) return true;
 
             // 入场期间地块仍可能变化。受阻时把船体留给下方的返航重试，避免原版改放到未校验的邻格。
             Map map = __instance.Map;
@@ -212,14 +240,29 @@ namespace DMS_Legion.AXF12
             }, rot: shuttle.Rotation);
             return placed && __instance.innerContainer.Count > 0;
         }
+    }
 
-        public static void Postfix(Skyfaller __instance, int __state)
+    [HarmonyPatch(typeof(ShuttleIncoming), "SpawnThings")]
+    internal static class AXF12Landing_IncomingSpawnThings_Patch
+    {
+        // 在原版取消蓝图前复核，也覆盖旧档中没有返航标记的入场实体。
+        public static bool Prefix(ShuttleIncoming __instance, out int __state)
         {
-            if (__instance.def?.defName != "DMSL_AXF12_OffsetConfigIncoming"
+            __state = 0;
+            if (__instance.def.defName != AXF12LandingUtility.IncomingDefName) return true;
+            var shuttle = AXF12LandingUtility.FindShuttle(__instance);
+            __state = shuttle?.TryGetComp<Comp_AXF12ReconLaunch>()?.FailedReturnLandingAttempts ?? 0;
+            return !AXF12LandingUtility.IncomingHasThickRoof(__instance);
+        }
+
+        // 原版 Impact 在 SpawnThings 返回后会销毁剩余内容，须在此把飞机交回返航队列。
+        public static void Postfix(ShuttleIncoming __instance, int __state)
+        {
+            if (__instance.def.defName != AXF12LandingUtility.IncomingDefName
                 || __instance.innerContainer.Count == 0)
                 return;
 
-            Thing? shuttle = __instance.innerContainer.FirstOrDefault(t => t.def.defName == "DMSL_AXF12_OffsetConfig");
+            Thing? shuttle = AXF12LandingUtility.FindShuttle(__instance);
             if (shuttle == null) return;
 
             var contents = new ActiveTransporterInfo { sentTransporterDef = shuttle.def };
