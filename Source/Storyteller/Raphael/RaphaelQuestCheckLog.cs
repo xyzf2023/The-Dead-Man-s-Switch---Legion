@@ -13,8 +13,12 @@ namespace DMS_Legion
 {
     internal static class RaphaelQuestCheckLog
     {
-        private static readonly ConditionalWeakTable<Game, HashSet<(string quest, Type site, Type error)>> Reports =
-            new ConditionalWeakTable<Game, HashSet<(string quest, Type site, Type error)>>();
+        private sealed class GameReports
+        {
+            internal readonly ConditionalWeakTable<object, HashSet<(string quest, string error)>> BySource = new();
+        }
+
+        private static readonly ConditionalWeakTable<Game, GameReports> Reports = new();
 
         [ThreadStatic] private static QuestScriptDef? requestedQuest;
         [ThreadStatic] private static QuestScriptDef? activeQuest;
@@ -67,21 +71,22 @@ namespace DMS_Legion
             }
         }
 
-        private static string? MessageForCheck(string message, Exception exception, object source)
+        private static string? MessageForCheck(string message, object source)
         {
             var quest = activeQuest;
             if (quest == null)
                 return message;
 
-            // 节点按实际类型区分，外层检查对应 QuestScriptDef.CanRun。读档或新开游戏时重新记录。
+            // 原版消息已包含异常和堆栈。节点的变量快照会随检查而变化，仅从去重依据中去掉。
             var game = Current.Game;
             if (game != null)
             {
-                var reports = Reports.GetOrCreateValue(game);
-                Type site = source is QuestNode ? source.GetType() : typeof(QuestScriptDef);
+                int slateStart = source is QuestNode ? message.IndexOf("\n\nSlate vars:\n", StringComparison.Ordinal) : -1;
+                string error = slateStart >= 0 ? message.Substring(0, slateStart) : message;
+                var reports = Reports.GetValue(game, static _ => new GameReports()).BySource.GetOrCreateValue(source);
                 lock (reports)
                 {
-                    if (!reports.Add((quest.defName, site, exception.GetType())))
+                    if (!reports.Add((quest.defName, error)))
                         return null;
                 }
             }
@@ -107,13 +112,12 @@ namespace DMS_Legion
             // 消息已经由原版格式化。首报继续调用原来的 Log.Error，重复报错跳过这一条调用。
             var write = generator.DefineLabel();
             var done = generator.DefineLabel();
-            var loadException = CodeInstruction.LoadLocal(codes[handler].LocalIndex()).MoveLabelsFrom(codes[log]);
+            var loadSource = CodeInstruction.LoadArgument(0).MoveLabelsFrom(codes[log]);
             codes[log].labels.Add(write);
             codes[log + 1].labels.Add(done);
             codes.InsertRange(log, new[]
             {
-                loadException,
-                CodeInstruction.LoadArgument(0),
+                loadSource,
                 CodeInstruction.Call(typeof(RaphaelQuestCheckLog), nameof(MessageForCheck)),
                 new CodeInstruction(OpCodes.Dup),
                 new CodeInstruction(OpCodes.Brtrue, write),
