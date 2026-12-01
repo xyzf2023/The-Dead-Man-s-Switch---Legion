@@ -25,6 +25,7 @@ namespace DMS_Legion
         private List<PendingRecon> pendingRecons = new List<PendingRecon>();
 
         private const string ArmyReconDefName = "DMSL_AerialSupport_ArmyRecon";
+        private const int GoodwillCostBase = 10;
 
         public CommsReconPendingComponent(Game game)
         {
@@ -45,11 +46,31 @@ namespace DMS_Legion
             TrySchedule(targetTile);
         }
 
-        public bool TrySchedule(PlanetTile targetTile)
+        public bool TrySchedule(PlanetTile targetTile) => TrySchedule(targetTile, faction: null);
+
+        internal bool TrySchedulePaid(PlanetTile targetTile, Faction? faction)
+        {
+            return faction != null && TrySchedule(targetTile, faction);
+        }
+
+        private bool TrySchedule(PlanetTile targetTile, Faction? faction)
         {
             if (!targetTile.Valid || Find.WorldObjects.MapParentAt(targetTile)?.def?.canHaveMap != true ||
                 DefDatabase<AerialSupportTypeDef>.GetNamedSilentFail(ArmyReconDefName) == null)
                 return false;
+
+            if (faction != null)
+            {
+                Faction? player = Faction.OfPlayer;
+                if (player == null || faction.HostileTo(player))
+                    return false;
+
+                // 原版在好感触及下限时也可能返回成功。确认实际扣除后才登记请求。
+                int previousGoodwill = player.BaseGoodwillWith(faction);
+                if (!player.TryAffectGoodwillWith(faction, -GoodwillCostBase, false, true, null, null) ||
+                    player.BaseGoodwillWith(faction) >= previousGoodwill)
+                    return false;
+            }
 
             int remainingTicks = Rand.Range(300, 901);
             pendingRecons.Add(new PendingRecon
