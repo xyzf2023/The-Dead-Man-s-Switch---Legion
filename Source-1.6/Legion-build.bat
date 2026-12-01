@@ -36,7 +36,7 @@ echo Building "%project%" ...
 dotnet.exe build "%project%" --configuration Release --verbosity normal ^
     "-p:OutputPath=%stageRel%\out/" ^
     "-p:IntermediateOutputPath=%stageRel%\obj/" ^
-    "-p:MSBuildProjectExtensionsPath=%stageRel%\obj/"
+    "-p:MSBuildProjectExtensionsPath=%stage%\obj/"
 set "buildRc=%errorlevel%"
 if not "%buildRc%"=="0" (
     echo [FAIL] Build of "%project%" returned %buildRc%.
