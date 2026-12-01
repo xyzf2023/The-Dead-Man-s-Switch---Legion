@@ -14,7 +14,7 @@
   <DMSL_Mech_SpecialPolice.label>Special Police</DMSL_Mech_SpecialPolice.label>
   <DMSL_Mech_DesignatedMarksman.label>Designated Marksman</DMSL_Mech_DesignatedMarksman.label>
   <DMSL_Mech_ArmoredGrenadiers.label>Armored Grenadiers</DMSL_Mech_ArmoredGrenadiers.label>
-  <DMS_Mech_DoctorFrame.label>Doctor Frame</DMS_Mech_DoctorFrame.label>
-  <DMS_Mech_AgriculturalFrame.label>Agricultural Frame</DMS_Mech_AgriculturalFrame.label>
-  <DMS_Mech_DrillingBarge.label>Drilling Barge</DMS_Mech_DrillingBarge.label>
+  <DMSL_Mech_DoctorFrame.label>Doctor Frame</DMSL_Mech_DoctorFrame.label>
+  <DMSL_Mech_AgriculturalFrame.label>Agricultural Frame</DMSL_Mech_AgriculturalFrame.label>
+  <DMSL_Mech_DrillingBarge.label>Drilling Barge</DMSL_Mech_DrillingBarge.label>
 </LanguageData>
