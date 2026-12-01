@@ -45,6 +45,7 @@ namespace DMS_Legion
             Job job = JobMaker.MakeJob(DMSL_JobDefOf.DMSL_StaticDefenseDirectiveChant, currentTarget);
             job.verbToUse = this;
             job.count = Ext.chantTicks; // 传递吟唱时长
+            // 保持玩家发出的吟唱指令，受伤时沿用原版强制任务规则。
             job.playerForced = true;
             job.SetTarget(TargetIndex.A, currentTarget);
 
@@ -84,12 +85,6 @@ namespace DMS_Legion
             wait.FailOnDestroyedNullOrForbidden(TargetIndex.A);
             wait.FailOn(() => pawn.Downed);
             wait.handlingFacing = true;
-
-            if (Ext != null && !Ext.canInterrupt)
-            {
-                // 禁用被攻击打断
-                wait.FailOn(() => false);
-            }
 
             wait.WithProgressBarToilDelay(TargetIndex.A);
             yield return wait;

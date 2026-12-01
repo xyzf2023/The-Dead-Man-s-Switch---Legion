@@ -26,7 +26,6 @@
     <modExtensions>
       <li Class="DMS_Legion.AbilityExtension_ChannelingToggle">
         <chantTicks>600</chantTicks>
-        <canInterrupt>false</canInterrupt>
         <hediffOnComplete>DMSL_Hediff_StaticDefenseDirective</hediffOnComplete>
       </li>
     </modExtensions>
