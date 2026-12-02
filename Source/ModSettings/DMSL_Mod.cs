@@ -48,7 +48,7 @@ namespace DMS_Legion
         {
             // 为设置界面添加滚动条，避免在小分辨率或较多选项时内容被裁切
             Rect scrollRect = inRect;
-            Rect viewRect = new Rect(0f, 0f, scrollRect.width - 16f, scrollRect.height + 400f);
+            Rect viewRect = new Rect(0f, 0f, scrollRect.width - 16f, scrollRect.height + 550f);
 
             Widgets.BeginScrollView(scrollRect, ref settingsScrollPosition, viewRect);
 
@@ -76,6 +76,16 @@ namespace DMS_Legion
             listing.CheckboxLabeled("DMSL_Settings_EnableAerialRaidPager".Translate(),
                 ref settings.enableAerialRaidPager,
                 "DMSL_Settings_EnableAerialRaidPager_Desc".Translate());
+
+            listing.Label($"{"DMSL_Settings_PagerRaidWait".Translate()}：{"DMSL_Settings_PagerRaidWait_Value".Translate(settings.pagerRaidWaitSeconds)}",
+                tooltip: "DMSL_Settings_PagerRaidWait_Desc".Translate());
+            float pagerWaitSlider = listing.Slider(settings.pagerRaidWaitSeconds, 0f, 180f);
+            settings.pagerRaidWaitSeconds = Mathf.Clamp(Mathf.RoundToInt(pagerWaitSlider / 5f) * 5, 0, 180);
+
+            listing.Label($"{"DMSL_Settings_GiftFromArmyValueMultiplier".Translate()}：{settings.giftFromArmyValueMultiplier}",
+                tooltip: "DMSL_Settings_GiftFromArmyValueMultiplier_Desc".Translate());
+            float giftMultiplierSlider = listing.Slider(settings.giftFromArmyValueMultiplier, 1f, 100f);
+            settings.giftFromArmyValueMultiplier = Mathf.Clamp(Mathf.RoundToInt(giftMultiplierSlider / 5f) * 5, 1, 100);
 
             listing.Gap(20f);
 
@@ -127,6 +137,9 @@ namespace DMS_Legion
             // 杂项
             listing.Label("DMSL_Settings_MiscSection".Translate());
             listing.GapLine();
+            listing.CheckboxLabeled("DMSL_Settings_EnableCommanderAutonomy".Translate(),
+                ref settings.enableCommanderAutonomy,
+                "DMSL_Settings_EnableCommanderAutonomy_Desc".Translate());
             listing.CheckboxLabeled("DMSL_Settings_EnableDrillingBargeExperimentalWorkLogic".Translate(),
                 ref settings.enableDrillingBargeExperimentalWorkLogic,
                 "DMSL_Settings_EnableDrillingBargeExperimentalWorkLogic_Desc".Translate());
@@ -148,6 +161,8 @@ namespace DMS_Legion
                 // settings.useCustomUI = true;  // 始终为 true，不显示在设置中
                 settings.enableAerialRaid = true;
                 settings.enableAerialRaidPager = true;
+                settings.pagerRaidWaitSeconds = DMSL_ModSettings.DefaultPagerRaidWaitSeconds;
+                settings.giftFromArmyValueMultiplier = 25;
                 settings.playAirRaidSiren = true;
                 settings.playNuclearStrikeAudioVisual = true;
                 settings.playIEDDetonateSound = true;
@@ -157,6 +172,7 @@ namespace DMS_Legion
                 settings.enableExtraStopReconOption = true;
                 settings.autoAddDigitalAngelFaction = true;
                 settings.enableTankCrushEffect = false;
+                settings.enableCommanderAutonomy = true;
                 DMSL_ModSettings.ClearFontCache();
             }
 

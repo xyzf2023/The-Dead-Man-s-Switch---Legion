@@ -1,14 +1,4 @@
-// ============================================================================
-// 文件：LordJob_ElectronicAngelDoctor.cs
-// 说明：电子天使医护框架专用 LordJob：
-//       - 优先对倒地殖民者施放医疗胶水
-//       - 其次救援倒地殖民者到床上
-//       - 再次为需要照料的殖民者执行 TendPatient
-//       - 30000 tick 内无医疗相关工作后尝试离场
-// ============================================================================
-
 using System.Collections.Generic;
-using System.Linq;
 using RimWorld;
 using Verse;
 using Verse.AI;
@@ -16,23 +6,32 @@ using Verse.AI.Group;
 
 namespace DMS_Legion.Incidents.ElectronicAngel
 {
+    /// <summary>保存单名事件医护的患者、处置状态和离场时间。</summary>
     public class LordJob_ElectronicAngelDoctor : LordJob
     {
-        private const string LogPrefix = "[DMSL_ElectronicAngelDoctor]";
         private const int NoWorkTimeoutTicks = 30000;
-
         private int lastMedicalWorkTick = -1;
-
-        // 记录本次电子天使支援中，已用医疗胶水处理过流血的殖民者，避免对同一目标重复施放。
+        // 沿用旧档字段，避免重新对已经处理的患者使用胶水。
         private List<int> treatedByMedicalGlue = new List<int>();
+        private Pawn? patient;
+        private Pawn? guardedPatient;
+        private bool treatingPatient;
+        private bool relocationResolved;
+        private int relocationFailures;
+        private Pawn? deferredPatient;
+        private int retryPatientAfterTick;
 
-        public LordJob_ElectronicAngelDoctor()
+        public LordJob_ElectronicAngelDoctor() { }
+
+        public LordJob_ElectronicAngelDoctor(Pawn patient)
         {
+            this.patient = patient;
+            treatingPatient = true;
         }
 
         public override StateGraph CreateGraph()
         {
-            StateGraph graph = new StateGraph();
+            var graph = new StateGraph();
             var toil = new LordToil_ElectronicAngelDoctor();
             graph.AddToil(toil);
             graph.StartingToil = toil;
@@ -44,225 +43,278 @@ namespace DMS_Legion.Incidents.ElectronicAngel
             base.ExposeData();
             Scribe_Values.Look(ref lastMedicalWorkTick, "lastMedicalWorkTick", -1);
             Scribe_Collections.Look(ref treatedByMedicalGlue, "treatedByMedicalGlue", LookMode.Value);
+            Scribe_References.Look(ref patient, "patient");
+            Scribe_References.Look(ref guardedPatient, "guardedPatient");
+            Scribe_Values.Look(ref treatingPatient, "treatingPatient", false);
+            Scribe_Values.Look(ref relocationResolved, "relocationResolved", false);
+            Scribe_Values.Look(ref relocationFailures, "relocationFailures", 0);
+            Scribe_References.Look(ref deferredPatient, "deferredPatient");
+            Scribe_Values.Look(ref retryPatientAfterTick, "retryPatientAfterTick", 0);
             treatedByMedicalGlue ??= new List<int>();
         }
 
         public override void LordJobTick()
         {
             base.LordJobTick();
-
             if (lord == null || lord.ownedPawns.Count == 0)
                 return;
-
             Pawn doctor = lord.ownedPawns[0];
             if (doctor == null || doctor.Dead || !doctor.Spawned)
                 return;
-
+            // 旧档可能保存的是原版 Idle duty；读档后切换到事件专用职责。
+            DutyDef? medicalDuty = DefDatabase<DutyDef>.GetNamedSilentFail("DMSL_ElectronicAngelDoctor");
+            if (medicalDuty != null && doctor.mindState != null && doctor.mindState.duty?.def != medicalDuty)
+                doctor.mindState.duty = new PawnDuty(medicalDuty);
+            if (medicalDuty != null && doctor.mindState?.duty?.def == medicalDuty)
+                doctor.mindState.duty.focus = ValidPatient(guardedPatient, doctor.Map)
+                    ? new LocalTargetInfo(guardedPatient) : new LocalTargetInfo(doctor.Position);
             int now = Find.TickManager.TicksGame;
-
-            // 记录正在执行的医疗相关工作
-            if (IsMedicalJob(doctor.CurJob))
-            {
+            if (lastMedicalWorkTick < 0 || IsMedicalJob(doctor.CurJob))
                 lastMedicalWorkTick = now;
-                return;
-            }
+        }
 
-            // 长时间没有医疗工作则尝试离场
-            if (lastMedicalWorkTick >= 0 && now - lastMedicalWorkTick >= NoWorkTimeoutTicks)
+        public override void Notify_PawnLost(Pawn pawn, PawnLostCondition condition)
+        {
+            base.Notify_PawnLost(pawn, condition);
+            // 原版离图会在清理任务前销毁手中物品，先归还本次尚未使用的耗材。
+            if (condition == PawnLostCondition.ExitedMap)
             {
-                TryGiveExitJob(doctor);
-                return;
-            }
-
-            Job? curJob = doctor.CurJob;
-
-            // 空闲或仅在等待/闲逛/站立保持姿态/普通移动时尝试分配新医疗工作 / 闲逛
-            if (curJob == null ||
-                curJob.def == JobDefOf.Wait ||
-                curJob.def == JobDefOf.Wait_Wander ||
-                curJob.def == JobDefOf.Wait_MaintainPosture ||
-                curJob.def == JobDefOf.Goto ||
-                curJob.def == JobDefOf.GotoWander)
-            {
-                if (TryGiveMedicalGlueJob(doctor, now))
-                    return;
-                if (TryGiveTendJob(doctor, now))
-                    return;
-                TryGiveIdleWanderJob(doctor);
+                if (pawn.jobs?.curDriver is JobDriver_ElectronicAngelTransfusion transfusion)
+                    transfusion.ReturnCarriedBloodPack();
+                else if (pawn.jobs?.curDriver is JobDriver_ElectronicAngelTend tending)
+                    tending.ReturnCarriedMedicine();
             }
         }
 
         private static bool IsMedicalJob(Job? job)
         {
-            if (job == null)
-                return false;
-            if (job.ability != null)
-                return true;
-            return job.def == JobDefOf.Rescue || job.def == JobDefOf.TendPatient;
+            if (job == null) return false;
+            return job.ability != null || job.def == JobDefOf.TendPatient ||
+                job.def == JobDefOf.Rescue || job.def == JobDefOf.FeedPatient ||
+                job.def.defName == "DMSL_ElectronicAngelCarry" ||
+                job.def.defName == "DMSL_ElectronicAngelTransfusion" ||
+                job.def.defName == "DMSL_ElectronicAngelTend";
         }
 
-        private static void TryGiveExitJob(Pawn doctor)
+        internal void NotifyMedicalGlueTended(Pawn target)
         {
-            if (doctor.Dead || !doctor.Spawned)
-                return;
-            Map map = doctor.Map;
-            if (map == null || !map.CanEverExit)
-                return;
-
-            // 参考原版 JobGiver_ExitMapBest：寻找最佳离开地点，然后下发带 exitMapOnArrival 的 Goto Job
-            if (!RCellFinder.TryFindBestExitSpot(doctor, out IntVec3 dest, TraverseMode.ByPawn))
-                return;
-
-            Job job = JobMaker.MakeJob(JobDefOf.Goto, dest);
-            job.exitMapOnArrival = true;
-            job.locomotionUrgency = PawnUtility.ResolveLocomotion(doctor, LocomotionUrgency.Walk, LocomotionUrgency.Jog);
-            doctor.jobs.TryTakeOrderedJob(job, JobTag.Misc);
+            if (!treatedByMedicalGlue.Contains(target.thingIDNumber))
+                treatedByMedicalGlue.Add(target.thingIDNumber);
         }
 
-        private bool TryGiveMedicalGlueJob(Pawn doctor, int now)
+        internal void NotifyRelocationEnded(Pawn target, bool succeeded)
         {
-            if (doctor.abilities == null)
-                return false;
-
-            AbilityDef abilityDef = DefDatabase<AbilityDef>.GetNamedSilentFail("DMSL_Ability_MedicalGlue");
-            if (abilityDef == null)
-                return false;
-            Ability ability = doctor.abilities.GetAbility(abilityDef);
-            if (ability == null || !ability.CanQueueCast)
-                return false;
-
-            Map map = doctor.Map;
-            if (map == null)
-                return false;
-
-            List<Pawn> candidates = map.mapPawns.FreeColonistsSpawned
-                .Where(p =>
-                    p != null &&
-                    p.Downed &&
-                    !p.Dead &&
-                    p.Faction == Faction.OfPlayer &&
-                    !treatedByMedicalGlue.Contains(p.thingIDNumber))
-                .ToList();
-            if (candidates.Count == 0)
-                return false;
-
-            Pawn? best = null;
-            float bestDistSq = float.MaxValue;
-            for (int i = 0; i < candidates.Count; i++)
+            if (treatingPatient && patient == target)
             {
-                Pawn p = candidates[i];
-                if (!doctor.CanReach(p, PathEndMode.OnCell, Danger.Deadly))
-                    continue;
-                LocalTargetInfo target = p;
-                if (!ability.CanApplyOn(target))
-                    continue;
-                float distSq = (p.Position - doctor.Position).LengthHorizontalSquared;
-                if (distSq < bestDistSq)
-                {
-                    bestDistSq = distSq;
-                    best = p;
-                }
+                if (!succeeded) relocationFailures++;
+                relocationResolved = succeeded || relocationFailures >= 2;
             }
-
-            if (best == null)
-                return false;
-
-            ability.QueueCastingJob(best, LocalTargetInfo.Invalid);
-            // 标记该目标已使用过医疗胶水，本次支援不再对其重复施放
-            treatedByMedicalGlue.Add(best.thingIDNumber);
-            lastMedicalWorkTick = now;
-            return true;
         }
 
-        // 已移除将殖民者搬运至床上的逻辑，避免与床位/阵营等复杂条件产生额外冲突。
-
-        private bool TryGiveTendJob(Pawn doctor, int now)
+        private static bool ValidPatient(Pawn? target, Map map)
         {
-            Map map = doctor.Map;
-            if (map == null)
-                return false;
+            return IsEligiblePatient(target) && target!.Spawned && target.Map == map;
+        }
 
-            List<Pawn> candidates = map.mapPawns.FreeColonistsSpawned
-                .Where(p => p != null && !p.Dead && p.Faction == Faction.OfPlayer)
-                .ToList();
-            if (candidates.Count == 0)
-                return false;
+        internal static bool IsEligiblePatient(Pawn? target)
+            => target != null && !target.Dead && target.Faction == Faction.OfPlayer &&
+               target.HostFaction == null && target.RaceProps.Humanlike &&
+               (!ModsConfig.AnomalyActive || !target.IsSubhuman);
 
-            foreach (Pawn patient in candidates)
+        private bool ClaimedByAnother(Pawn candidate, Map map)
+        {
+            foreach (Lord other in map.lordManager.lords)
             {
-                if (!HealthAIUtility.ShouldBeTendedNowByPlayer(patient))
+                if (other == lord || other.LordJob is not LordJob_ElectronicAngelDoctor job ||
+                    !job.treatingPatient || job.patient != candidate || other.ownedPawns.Count == 0)
                     continue;
-                if (!doctor.CanReserve(patient, 1, -1, null, false))
-                    continue;
-                // 简化 GoodLayingStatusForTend：人形需在床上，非人形不站立
-                if (patient.RaceProps.Humanlike && !patient.InBed())
-                    continue;
-
-                Thing medicine = HealthAIUtility.FindBestMedicine(doctor, patient);
-                Job job;
-                if (medicine != null && medicine.SpawnedParentOrMe != medicine)
-                {
-                    job = JobMaker.MakeJob(JobDefOf.TendPatient, patient, medicine, medicine.SpawnedParentOrMe);
-                }
-                else if (medicine != null)
-                {
-                    job = JobMaker.MakeJob(JobDefOf.TendPatient, patient, medicine);
-                }
-                else
-                {
-                    job = JobMaker.MakeJob(JobDefOf.TendPatient, patient);
-                }
-
-                if (!doctor.jobs.TryTakeOrderedJob(job, JobTag.Misc))
-                    continue;
-
-                lastMedicalWorkTick = now;
-                return true;
+                Pawn otherDoctor = other.ownedPawns[0];
+                if (otherDoctor != null && !otherDoctor.Dead && !otherDoctor.Downed)
+                    return true;
             }
-
             return false;
         }
 
-        private static void TryGiveIdleWanderJob(Pawn doctor)
+        private bool HasWorkFor(Pawn target, Pawn doctor)
         {
-            if (doctor.Dead || !doctor.Spawned)
-                return;
+            AbilityDef? glueDef = DefDatabase<AbilityDef>.GetNamedSilentFail("DMSL_Ability_MedicalGlue");
+            Ability? glue = glueDef == null ? null : doctor.abilities?.GetAbility(glueDef);
+            return (target.Downed && !treatedByMedicalGlue.Contains(target.thingIDNumber) &&
+                    glue != null && glue.CanQueueCast && glue.CanApplyOn((LocalTargetInfo)target)) ||
+                CanTransfuse(doctor, target) ||
+                ((target.Downed || target.InBed()) && !target.InAggroMentalState &&
+                 doctor.GetStatValue(StatDefOf.MedicalTendSpeed) > 0f &&
+                 HealthAIUtility.ShouldBeTendedNowByPlayer(target));
+        }
+
+        private static bool CanTransfuse(Pawn doctor, Pawn target)
+        {
+            RecipeDef? recipe = DefDatabase<RecipeDef>.GetNamedSilentFail("BloodTransfusion");
+            return recipe != null && JobDriver_ElectronicAngelTransfusion.NeedsTransfusion(target) &&
+                JobDriver_ElectronicAngelTransfusion.FindBloodPack(doctor) != null &&
+                (recipe.workSpeedStat == null || doctor.GetStatValue(recipe.workSpeedStat) > 0f);
+        }
+
+        private void FindPatient(Pawn doctor)
+        {
             Map map = doctor.Map;
-            if (map == null)
-                return;
+            Pawn? best = null;
+            float distance = float.MaxValue;
+            foreach (Pawn candidate in map.mapPawns.FreeColonistsSpawned)
+            {
+                if (!ValidPatient(candidate, map) || ClaimedByAnother(candidate, map) ||
+                    (candidate == deferredPatient && Find.TickManager.TicksGame < retryPatientAfterTick) ||
+                    !HasWorkFor(candidate, doctor) || !doctor.CanReserve(candidate) ||
+                    !doctor.CanReach(candidate, candidate.InBed() ? PathEndMode.InteractionCell : PathEndMode.ClosestTouch, Danger.Deadly))
+                    continue;
+                float dist = (candidate.Position - doctor.Position).LengthHorizontalSquared;
+                if (dist < distance) { best = candidate; distance = dist; }
+            }
+            if (best != null)
+            {
+                patient = best;
+                treatingPatient = true;
+                relocationResolved = best.InBed();
+                relocationFailures = 0;
+            }
+        }
 
-            // 若已在闲逛类工作中则不重复下发
-            Job? cur = doctor.CurJob;
-            if (cur != null && (cur.def == JobDefOf.GotoWander || cur.def == JobDefOf.Wait_Wander))
-                return;
+        internal Job? TryGiveTreatmentJob(Pawn doctor)
+        {
+            Map map = doctor.Map;
+            if (map == null) return null;
+            // 重求职时保留正在执行的医疗和离场任务，避免闲逛节点抢占搬运或输血。
+            Job? current = doctor.CurJob;
+            if (IsMedicalJob(current) || (current != null && current.def == JobDefOf.Goto && current.exitMapOnArrival))
+                return current;
+            // 正在搬运时患者不在地图格子上，不能误认为患者失效。
+            if (patient != null && doctor.carryTracker?.CarriedThing == patient)
+                return null;
+            if (treatingPatient && !ValidPatient(patient, map))
+            {
+                patient = null;
+                treatingPatient = false;
+                relocationResolved = false;
+                relocationFailures = 0;
+            }
+            if (!treatingPatient)
+                FindPatient(doctor);
 
-            if (!RCellFinder.TryFindRandomCellNearWith(doctor.Position, (IntVec3 c) => c.Standable(map), map, out IntVec3 dest, 8))
-                dest = doctor.Position;
+            if (!treatingPatient || patient == null)
+                return guardedPatient != null && !ClaimedByAnother(guardedPatient, map)
+                    ? TryGiveFeedJob(doctor, guardedPatient) : null;
 
-            Job job = JobMaker.MakeJob(JobDefOf.GotoWander, dest);
-            doctor.jobs.TryTakeOrderedJob(job, JobTag.Misc);
+            Pawn target = patient;
+            if (!doctor.CanReserve(target) ||
+                !doctor.CanReach(target, target.InBed() ? PathEndMode.InteractionCell : PathEndMode.ClosestTouch, Danger.Deadly))
+            {
+                deferredPatient = target;
+                retryPatientAfterTick = Find.TickManager.TicksGame + 250;
+                patient = null;
+                treatingPatient = false;
+                relocationResolved = false;
+                relocationFailures = 0;
+                return null;
+            }
+
+            AbilityDef? glueDef = DefDatabase<AbilityDef>.GetNamedSilentFail("DMSL_Ability_MedicalGlue");
+            Ability? glue = glueDef == null ? null : doctor.abilities?.GetAbility(glueDef);
+            if (target.Downed && !treatedByMedicalGlue.Contains(target.thingIDNumber) &&
+                glue != null && glue.CanQueueCast && glue.CanApplyOn((LocalTargetInfo)target))
+                return glue.GetJob(target, LocalTargetInfo.Invalid);
+
+            if (!relocationResolved)
+            {
+                if (target.Downed && !target.InBed())
+                {
+                    Job? carry = ElectronicAngelRelocationUtility.TryMakeJob(doctor, target);
+                    if (carry != null) return carry;
+                }
+                relocationResolved = true;
+            }
+
+            JobDef? transfusionDef = DefDatabase<JobDef>.GetNamedSilentFail("DMSL_ElectronicAngelTransfusion");
+            if (transfusionDef != null && CanTransfuse(doctor, target))
+                return JobMaker.MakeJob(transfusionDef, target);
+
+            JobDef? tendDef = DefDatabase<JobDef>.GetNamedSilentFail("DMSL_ElectronicAngelTend");
+            if (tendDef != null && (target.Downed || target.InBed()) && !target.InAggroMentalState &&
+                doctor.GetStatValue(StatDefOf.MedicalTendSpeed) > 0f &&
+                HealthAIUtility.ShouldBeTendedNowByPlayer(target))
+                return JobMaker.MakeJob(tendDef, target);
+
+            Job? feed = TryGiveFeedJob(doctor, target);
+            if (feed != null) return feed;
+
+            guardedPatient = target;
+            patient = null;
+            treatingPatient = false;
+            relocationResolved = false;
+            relocationFailures = 0;
+            return null;
+        }
+
+        private static Job? TryGiveFeedJob(Pawn doctor, Pawn? target)
+        {
+            if (target == null || doctor.Map == null || !ValidPatient(target, doctor.Map) ||
+                target.DevelopmentalStage.Baby() || !FeedPatientUtility.ShouldBeFed(target) ||
+                !FeedPatientUtility.IsHungry(target) || !doctor.CanReserve(target) ||
+                !doctor.CanReach(target, PathEndMode.Touch, Danger.Deadly) || doctor.inventory == null)
+                return null;
+            foreach (Thing food in doctor.inventory.innerContainer)
+            {
+                if (food.def != ThingDefOf.MealSurvivalPack || !food.IngestibleNow ||
+                    !target.WillEat(food, doctor, allowVenerated: true))
+                    continue;
+                float nutrition = FoodUtility.GetNutrition(target, food, food.def);
+                Job job = JobMaker.MakeJob(JobDefOf.FeedPatient, food, target);
+                job.count = FoodUtility.WillIngestStackCountOf(target, food.def, nutrition);
+                return job;
+            }
+            return null;
+        }
+
+        internal Job? TryGiveIdleJob(Pawn doctor)
+        {
+            Map map = doctor.Map;
+            if (map == null) return null;
+            int now = Find.TickManager.TicksGame;
+            if (lastMedicalWorkTick >= 0 && now - lastMedicalWorkTick >= NoWorkTimeoutTicks &&
+                map.CanEverExit && RCellFinder.TryFindBestExitSpot(doctor, out IntVec3 exit, TraverseMode.ByPawn))
+            {
+                Job leave = JobMaker.MakeJob(JobDefOf.Goto, exit);
+                leave.exitMapOnArrival = true;
+                leave.locomotionUrgency = PawnUtility.ResolveLocomotion(doctor, LocomotionUrgency.Walk, LocomotionUrgency.Jog);
+                return leave;
+            }
+            if (doctor.mindState?.duty != null)
+                doctor.mindState.duty.focus = ValidPatient(guardedPatient, map)
+                    ? new LocalTargetInfo(guardedPatient) : new LocalTargetInfo(doctor.Position);
+            return null;
         }
     }
 
-    /// <summary>
-    /// 目前不使用额外数据，仅作为占位 Toil（所有逻辑在 LordJobTick 中驱动）。
-    /// </summary>
     public class LordToil_ElectronicAngelDoctor : LordToil
     {
         public override void UpdateAllDuties()
         {
-            // 为避免 ThinkNode_Duty 在没有 duty 时报错，为该 Lord 下的所有机体分配一个空闲 duty。
-            if (lord == null || lord.ownedPawns == null)
-                return;
-            for (int i = 0; i < lord.ownedPawns.Count; i++)
-            {
-                Pawn pawn = lord.ownedPawns[i];
-                if (pawn != null && pawn.mindState != null)
-                {
-                    pawn.mindState.duty = new PawnDuty(DutyDefOf.Idle);
-                }
-            }
+            DutyDef? duty = DefDatabase<DutyDef>.GetNamedSilentFail("DMSL_ElectronicAngelDoctor");
+            if (duty == null || lord?.ownedPawns == null) return;
+            foreach (Pawn pawn in lord.ownedPawns)
+                if (pawn?.mindState != null)
+                    pawn.mindState.duty = new PawnDuty(duty, pawn.Position);
         }
     }
-}
 
+    public class JobGiver_ElectronicAngelTreatment : ThinkNode_JobGiver
+    {
+        protected override Job? TryGiveJob(Pawn pawn)
+            => (pawn.GetLord()?.LordJob as LordJob_ElectronicAngelDoctor)?.TryGiveTreatmentJob(pawn);
+    }
+
+    public class JobGiver_ElectronicAngelIdle : ThinkNode_JobGiver
+    {
+        protected override Job? TryGiveJob(Pawn pawn)
+            => (pawn.GetLord()?.LordJob as LordJob_ElectronicAngelDoctor)?.TryGiveIdleJob(pawn);
+    }
+}

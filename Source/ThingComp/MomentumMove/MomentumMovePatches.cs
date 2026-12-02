@@ -58,9 +58,11 @@ namespace DMS_Legion
                 Pawn? locomotionUrgencySameAs = pawn.jobs?.curDriver?.locomotionUrgencySameAs;
                 if (locomotionUrgencySameAs != null && locomotionUrgencySameAs != pawn && locomotionUrgencySameAs.Spawned)
                 {
-                    float num2 = InvokeCostToMoveIntoCell(locomotionUrgencySameAs, c);
-                    if (num < num2)
-                        num = num2;
+                    float? num2 = InvokeCostToMoveIntoCell(locomotionUrgencySameAs, c);
+                    if (!num2.HasValue)
+                        return null;
+                    if (num < num2.Value)
+                        num = num2.Value;
                 }
                 else
                 {
@@ -86,9 +88,9 @@ namespace DMS_Legion
             return Mathf.Max(num, 1f);
         }
 
-        private static float InvokeCostToMoveIntoCell(Pawn pawn, IntVec3 c)
+        private static float? InvokeCostToMoveIntoCell(Pawn pawn, IntVec3 c)
         {
-            return (float)CostToMoveIntoCellMethod.Invoke(null, new object[] { pawn, c });
+            return CostToMoveIntoCellMethod.Invoke(null, new object[] { pawn, c }) is float cost ? cost : null;
         }
     }
 

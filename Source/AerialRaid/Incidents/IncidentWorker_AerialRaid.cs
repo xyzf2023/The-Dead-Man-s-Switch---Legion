@@ -31,7 +31,8 @@ namespace DMS_Legion.AerialRaid
                 return false;
             }
             Map? map = parms.target as Map;
-            if (AerialRaidOdysseyUtility.IsMapInSpace(map))
+            if (map == null || AerialRaidOdysseyUtility.IsMapInSpace(map) ||
+                AerialRaidCancellationUtility.HasCancelableRaid(map))
             {
                 return false;
             }
@@ -61,8 +62,10 @@ namespace DMS_Legion.AerialRaid
             // 生成3-5小时之间的随机倒计时时间
             int countdownTicks = Rand.RangeInclusive(MinCountdownTicks, MaxCountdownTicks);
             
-            // 设置倒计时时间
-            component.SetRemainingTicks(countdownTicks);
+            if (!component.TryStart(countdownTicks, 1, null, out _))
+            {
+                return false;
+            }
 
             // 使用“关键消息”形式的 Alert 通知玩家空袭即将到达
 

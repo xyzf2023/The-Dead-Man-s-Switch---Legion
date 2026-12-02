@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <JobDef>
+    <defName>DMSL_ElectronicAngelTransfusion</defName>
+    <driverClass>DMS_Legion.Incidents.ElectronicAngel.JobDriver_ElectronicAngelTransfusion</driverClass>
+    <reportString>正在为 TargetA 输血。</reportString>
+  </JobDef>
+</Defs>

@@ -66,7 +66,11 @@ namespace DMS_Legion.GroundSupport
 
             try
             {
-                var worker = (SpawnEffectWorker)Activator.CreateInstance(workerClass);
+                if (Activator.CreateInstance(workerClass) is not SpawnEffectWorker worker)
+                {
+                    Log.Error($"[DMS_Legion] 创建worker失败: {defName} - 类型不是有效的 SpawnEffectWorker");
+                    return null;
+                }
                 worker.def = this;
                 worker.properties = properties;
                 return worker;

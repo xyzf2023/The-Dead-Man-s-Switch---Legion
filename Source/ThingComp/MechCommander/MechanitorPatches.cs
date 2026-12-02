@@ -115,11 +115,13 @@ namespace DMS_Legion
     }
 
     /// <summary>
-    /// 禁止指挥官被其他机械体/指挥官设为监管对象。
+    /// 禁止军团指挥官将另一个军团指挥官设为监管对象。
     /// </summary>
     [HarmonyPatch(typeof(MechanitorUtility), "CanControlMech")]
     public static class Patch_MechanitorUtility_CanControlMech
     {
+        private const string CommanderDefName = "DMSL_Mech_Commander";
+
         [HarmonyPostfix]
         public static void Postfix(Pawn pawn, Pawn mech, ref AcceptanceReport __result)
         {
@@ -128,8 +130,7 @@ namespace DMS_Legion
                 return;
             }
 
-            // 被控目标是指挥官（带机控标记）且尝试监管的是机械体时，拒绝
-            if (CompMechCommanderMarker.PawnHasMarker(mech) && pawn.RaceProps.IsMechanoid)
+            if (pawn.def?.defName == CommanderDefName && mech.def?.defName == CommanderDefName)
             {
                 __result = new AcceptanceReport("DMSL_Commander_CannotBeControlledByMech".Translate());
             }

@@ -6,12 +6,13 @@ using UnityEngine;
 using Verse;
 using Verse.Sound;
 using Verse.AI;
+using Verse.AI.Group;
 using DMS_Legion.GroundSupport.SupportEffects;
 
 namespace DMS_Legion.GroundSupport
 {
     /// <summary>支援请求入口。地图、排队状态和受理结果均属于请求本身。</summary>
-    public class AerialSupportCoordinator : GameComponent
+    public class AerialSupportCoordinator : GameComponent, IThingHolder
     {
         public static AerialSupportCoordinator? Instance => Current.Game?.GetComponent<AerialSupportCoordinator>();
         private readonly Dictionary<string, List<AerialSupportTypeDef>> componentSupportTypes = new Dictionary<string, List<AerialSupportTypeDef>>();
@@ -60,6 +61,14 @@ namespace DMS_Legion.GroundSupport
             }
         }
 
+        public IThingHolder? ParentHolder => null;
+        public ThingOwner GetDirectlyHeldThings() => null!;
+        public void GetChildHolders(List<IThingHolder> children)
+        {
+            foreach (var info in delayedFlights)
+                if (info.flight != null) children.Add(info.flight);
+        }
+
         public override void ExposeData()
         {
             base.ExposeData();
@@ -70,7 +79,9 @@ namespace DMS_Legion.GroundSupport
             {
                 queuedSelections ??= new List<AerialSupportSelectionContext>();
                 delayedFlights ??= new List<DelayedFlightInfo>();
-                delayedFlights.RemoveAll(info => info == null || info.map == null || (!info.renderStarted && info.flight?.supportType == null));
+                delayedFlights.RemoveAll(info => info == null ||
+                    ((info.map == null || (!info.renderStarted && info.flight?.supportType == null)) &&
+                        (info.flight?.TryReleaseContents() ?? true)));
                 nextRequestId = Math.Max(1, nextRequestId);
             }
         }
@@ -85,7 +96,14 @@ namespace DMS_Legion.GroundSupport
         public int CancelQueuedRequests(Map map, string sourceTag) =>
             map == null || string.IsNullOrEmpty(sourceTag) ? 0 :
             delayedFlights.RemoveAll(info => info.map == map && !info.renderStarted &&
-                (info.sourceTag ?? info.flight?.sourceTag) == sourceTag);
+                (info.sourceTag ?? info.flight?.sourceTag) == sourceTag &&
+                (info.flight?.TryReleaseContents() ?? true));
+
+        internal void PrepareTroopsForMapRemoval(Map map)
+        {
+            foreach (var info in delayedFlights)
+                if (info.map == map) info.flight?.TryReleaseContents();
+        }
 
         public bool StartSelectionJob(Pawn pawn, AerialSupportTypeDef type,
             RoyalTitlePermitDef? permit = null, Faction? faction = null, bool free = false)
@@ -142,10 +160,22 @@ namespace DMS_Legion.GroundSupport
         /// <summary>只在校验与入队成功后返回 true；返回的 ID 表示已受理，不表示效果已执行。</summary>
         public bool TryQueueSupport(List<IntVec3> points, Map map, AerialSupportTypeDef supportType,
             out int requestId, out string reason, Pawn? instigator = null, string? sourceTag = null)
+            => TryQueueSupport(points, map, supportType, out requestId, out reason, instigator, sourceTag, null);
+
+        public bool TryQueueSupport(List<IntVec3> points, Map map, AerialSupportTypeDef supportType,
+            out int requestId, out string reason, Pawn? instigator, string? sourceTag,
+            AerialTroopDropRequest? troopRequest)
         {
             requestId = 0;
             if (!ValidateRequest(points, map, supportType, out reason)) return false;
             supportType = supportType.EffectiveType;
+            if (AerialTroopDropUtility.Properties(supportType) != null)
+            {
+                if (!AerialTroopDropUtility.TryPrepare(points, map, supportType, troopRequest,
+                    out var prepared, out reason)) return false;
+                return QueuePreparedTroops(new List<PreparedTroopDrop> { prepared }, map,
+                    out requestId, out reason, instigator, sourceTag);
+            }
             var renderer = map.GetComponent<AerialSupportRenderer>();
             if (renderer == null)
             {
@@ -174,6 +204,112 @@ namespace DMS_Legion.GroundSupport
                 requestId = 0;
                 reason = "DMSL_AerialSupport_Unavailable";
                 Log.Error($"[DMS_Legion] 支援入队失败 ({supportType.defName}): {ex}");
+                return false;
+            }
+        }
+
+        /// <summary>多个编组整体受理，共享请求 ID；所有落点和载荷准备完成后才入队。</summary>
+        public bool TryQueueTroopDrops(List<AerialTroopDropGroup> groups, Map map,
+            out int requestId, out string reason, string? sourceTag = null)
+            => TryQueueTroopDrops(groups, map, out requestId, out reason, sourceTag, null);
+
+        /// <summary>可选返回实际入队的编组中心，用于定位支援抵达信。</summary>
+        public bool TryQueueTroopDrops(List<AerialTroopDropGroup> groups, Map map,
+            out int requestId, out string reason, string? sourceTag, List<IntVec3>? queuedCenters)
+        {
+            requestId = 0;
+            reason = "DMSL_AerialSupport_InvalidRequest";
+            queuedCenters?.Clear();
+            if (groups == null || groups.Count == 0 || map == null) return false;
+            var prepared = new List<PreparedTroopDrop>();
+            var sharedLords = new Dictionary<AerialTroopDropRequest, Lord>();
+            var reservedCells = new HashSet<IntVec3>();
+            try
+            {
+                foreach (var group in groups)
+                {
+                    if (group?.supportType == null || AerialSupportConfigUtility.Errors(group.supportType).Any())
+                    {
+                        reason = "DMSL_AerialSupport_InvalidConfiguration";
+                        foreach (var item in prepared) item.Rollback();
+                        return false;
+                    }
+                    var request = group.request;
+                    // 同一请求对象代表同一部队；不同飞机编组仍共享战斗/医疗 Lord。
+                    if (request != null && sharedLords.TryGetValue(request, out var sharedLord))
+                        request = new AerialTroopDropRequest
+                        {
+                            existingPawns = request.existingPawns, faction = request.faction,
+                            existingLord = sharedLord, lordJob = request.lordJob
+                        };
+                    if (!AerialTroopDropUtility.TryPrepareNear(group.center, map, group.supportType.EffectiveType,
+                        request, out var itemPrepared, out reason, reservedCells, group.maxFlights,
+                        group.allowPartial, group.preferredDirection))
+                    {
+                        foreach (var item in prepared) item.Rollback();
+                        return false;
+                    }
+                    prepared.Add(itemPrepared);
+                    if (group.request != null && itemPrepared.lord != null)
+                        sharedLords[group.request] = itemPrepared.lord;
+                }
+                if (prepared.All(item => item.flights.Count == 0))
+                {
+                    reason = "DMSL_AerialTroopDrop_NoLandingCells";
+                    return true;
+                }
+                if (!QueuePreparedTroops(prepared, map, out requestId, out reason, null, sourceTag)) return false;
+                if (queuedCenters != null)
+                    for (int i = 0; i < prepared.Count; i++)
+                        if (prepared[i].flights.Count > 0) queuedCenters.Add(groups[i].center);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                foreach (var item in prepared) item.Rollback();
+                reason = "DMSL_AerialSupport_Unavailable";
+                Log.Error("[DMS_Legion] 空投编组受理失败：" + ex);
+                return false;
+            }
+        }
+
+        private bool QueuePreparedTroops(List<PreparedTroopDrop> groups, Map map,
+            out int requestId, out string reason, Pawn? instigator, string? sourceTag)
+        {
+            requestId = 0;
+            reason = string.Empty;
+            int id = nextRequestId++;
+            try
+            {
+                var pending = new List<DelayedFlightInfo>();
+                int delay = 0;
+                foreach (var group in groups)
+                    foreach (var flight in group.flights)
+                    {
+                        var type = flight.supportType!;
+                        flight.requestId = id;
+                        flight.instigator = instigator;
+                        flight.sourceTag = sourceTag;
+                        pending.Add(new DelayedFlightInfo
+                        {
+                            flight = flight, map = map, requestId = id, sourceTag = sourceTag,
+                            creationTick = Find.TickManager.TicksGame,
+                            renderDelayTicks = checked(Math.Max(0, type.renderDelayTicks) + delay),
+                            soundDelayTicks = checked(Math.Max(0, type.soundDelayTicks) + delay),
+                            soundDef = type.appearSoundDef
+                        });
+                        delay = checked(delay + group.flightIntervalTicks);
+                    }
+                delayedFlights.AddRange(pending);
+                requestId = id;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                delayedFlights.RemoveAll(info => info.requestId == id);
+                foreach (var group in groups) group.Rollback();
+                reason = "DMSL_AerialSupport_Unavailable";
+                Log.Error("[DMS_Legion] 空投入队失败：" + ex);
                 return false;
             }
         }
@@ -307,7 +443,7 @@ namespace DMS_Legion.GroundSupport
                 var info = delayedFlights[i];
                 if (info.map == null || !Find.Maps.Contains(info.map))
                 {
-                    delayedFlights.RemoveAt(i);
+                    if (info.flight?.TryReleaseContents() ?? true) delayedFlights.RemoveAt(i);
                     continue;
                 }
                 int elapsed = now - info.creationTick;
@@ -323,7 +459,7 @@ namespace DMS_Legion.GroundSupport
                     if (renderer == null || info.flight == null)
                     {
                         Log.Warning($"[DMS_Legion] 支援 {info.requestId} 无法启动，目标地图或飞行已失效。");
-                        delayedFlights.RemoveAt(i);
+                        if (info.flight?.TryReleaseContents() ?? true) delayedFlights.RemoveAt(i);
                         continue;
                     }
                     renderer.StartFlight(info.flight);

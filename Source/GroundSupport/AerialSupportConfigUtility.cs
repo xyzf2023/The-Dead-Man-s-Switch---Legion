@@ -22,7 +22,7 @@ namespace DMS_Legion.GroundSupport
             }
             if (type.flightPathType != "Normal" && type.flightPathType != "CustomLine" && type.flightPathType != "MultiTarget")
                 yield return "flightPathType 必须为 Normal、CustomLine 或 MultiTarget。";
-            if (!Positive(type.flightSpeed)) yield return "flightSpeed 必须为有限正数。";
+            if (!Positive(type.flightSpeed) || !Positive(type.FlightSpeedCellsPerTick)) yield return "flightSpeed 必须为有限正数。";
             if (!Positive(type.drawSize)) yield return "drawSize 必须为有限正数。";
             if (type.renderDelayTicks < 0 || type.soundDelayTicks < 0 || type.selectionIntervalFrames < 0)
                 yield return "支援延迟和多目标间隔不能小于 0。";
@@ -32,6 +32,7 @@ namespace DMS_Legion.GroundSupport
                 !new[] { "random", "north", "south", "east", "west" }.ContainsDirection(type.startDirection))
                 yield return "startDirection 配置无效。";
             if (type.effectComps == null) yield break;
+            int troopEffects = 0;
             for (int i = 0; i < type.effectComps.Count; i++)
             {
                 var props = type.effectComps[i];
@@ -41,6 +42,39 @@ namespace DMS_Legion.GroundSupport
                     System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static) != null;
                 if (continuous != (type.flightPathType == "CustomLine"))
                     yield return prefix + "效果接口与 flightPathType 不匹配。";
+                if (props is CompProperties_AerialSupportEffect_TroopDrop troops)
+                {
+                    if (++troopEffects > 1) yield return prefix + "同一支援只允许一个空投兵力效果。";
+                    long total = 0;
+                    var roster = type.troopDropPawns ?? troops.pawns;
+                    if (roster == null || roster.Count == 0)
+                        yield return prefix + "空投编成不能为空。";
+                    else
+                        foreach (var entry in roster)
+                        {
+                            if (entry?.kind == null || entry.count < 1 || entry.count > 1000)
+                                yield return prefix + "空投兵种或人数无效。";
+                            else total += entry.count;
+                        }
+                    if (total > 1000) yield return prefix + "单次空投总人数不能超过 1000。";
+                    if (troops.dropIntervalTicks < 1 || troops.dropIntervalTicks > 60000 ||
+                        troops.pawnsPerDrop < 2 || troops.pawnsPerDrop > 1000 ||
+                        troops.fallDurationTicks < 1 || troops.fallDurationTicks > 6000 ||
+                        troops.maxPawnsPerFlight < 2 || troops.maxPawnsPerFlight > 1000 ||
+                        troops.flightIntervalTicks < 0 || troops.flightIntervalTicks > 360000)
+                        yield return prefix + "空投间隔、下落时间或人数无效；每批人数必须为 2 至 1000。";
+                    if (troops.fallingPawnDef?.thingClass == null ||
+                        !typeof(PawnAerialDrop).IsAssignableFrom(troops.fallingPawnDef.thingClass))
+                        yield return prefix + "空投下降载体必须使用 PawnAerialDrop。";
+                    if (!Positive(troops.dropHeight) || !Positive(troops.releaseSideOffset) ||
+                        !NonNegative(troops.fallForwardDistance) ||
+                        !NonNegative(troops.releaseRearOffset) || !Positive(troops.landingSideOffset) ||
+                        !NonNegative(troops.landingScatterRadius) || troops.landingScatterRadius > 20f ||
+                        !Positive(troops.landingDustScale))
+                        yield return prefix + "空投高度、滑行距离、偏移、落点搜索半径或尘土大小无效。";
+                    if (troops.addHediffs == null || troops.addHediffs.Exists(h => h == null))
+                        yield return prefix + "空投 Hediff 列表无效。";
+                }
                 if (props is CompProperties_AerialSupportEffect_Bombing bombing &&
                     (bombing.explosionCount < 1 || bombing.explosionsPerTick < 1 ||
                      !Positive(bombing.explosionRadius) || !NonNegative(bombing.targetAreaRadius) ||

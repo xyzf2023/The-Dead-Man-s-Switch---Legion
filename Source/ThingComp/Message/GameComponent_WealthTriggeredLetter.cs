@@ -4,14 +4,15 @@ using Verse;
 namespace DMS_Legion
 {
     /// <summary>
-    /// 游戏级组件：当任意玩家殖民地财富首次达到 3000 时发送一次“空袭先导袭击”中性信；
-    /// 当任意玩家殖民地财富达到 3000 且与 DMS_Army 首次结盟时发送一次“来自武装殖民舰队的讯息”正面信。
+    /// 游戏级组件：当任意玩家殖民地财富首次达到 280000 时发送一次“空袭先导袭击”中性信；
+    /// 当任意玩家殖民地财富达到 280000 且与 DMS_Army 首次结盟时发送一次“来自武装殖民舰队的讯息”正面信。
     /// 每个存档每种信只发送一次（参考原版 GameComponent_OnetimeNotification / 异象 DLC 介绍信逻辑），
     /// 避免奥德赛逆重飞船等多殖民地场景下每次到达新殖民地重复收信。
     /// </summary>
     public class GameComponent_WealthTriggeredLetter : GameComponent
     {
-        private const float WealthThreshold = 3000f;
+        private const float PagerIntroWealthThreshold = 280000f;
+        private const float ArmyAllyWealthThreshold = 280000f;
         private const string PagerIntroLabelKey = "DMSL_AerialRaidPagerIntro_LetterLabel";
         private const string PagerIntroTextKey = "DMSL_AerialRaidPagerIntro_LetterText";
         private const string ArmyAllyLabelKey = "DMSL_ArmyAllyIntro_LetterLabel";
@@ -31,32 +32,22 @@ namespace DMS_Legion
             if (Find.TickManager.TicksGame % 7500 != 0)
                 return;
 
-            Map? firstQualifyingMap = GetFirstPlayerHomeMapWithWealthAtLeast(WealthThreshold);
-            if (firstQualifyingMap == null)
-                return;
-
             if (!sentPagerIntro)
             {
-                sentPagerIntro = true;
-                Find.LetterStack.ReceiveLetter(
-                    PagerIntroLabelKey.Translate(),
-                    PagerIntroTextKey.Translate(),
-                    LetterDefOf.NeutralEvent,
-                    new TargetInfo(firstQualifyingMap.Center, firstQualifyingMap));
+                Map? pagerMap = GetFirstPlayerHomeMapWithWealthAtLeast(PagerIntroWealthThreshold);
+                if (pagerMap != null)
+                {
+                    sentPagerIntro = true;
+                    Find.LetterStack.ReceiveLetter(
+                        PagerIntroLabelKey.Translate(),
+                        PagerIntroTextKey.Translate(),
+                        LetterDefOf.NeutralEvent,
+                        new TargetInfo(pagerMap.Center, pagerMap));
+                }
             }
 
-            Faction? dmsArmy = GetDmsArmyFaction();
-            if (!sentArmyAlly
-                && dmsArmy != null
-                && dmsArmy.PlayerRelationKind == FactionRelationKind.Ally)
-            {
-                sentArmyAlly = true;
-                Find.LetterStack.ReceiveLetter(
-                    ArmyAllyLabelKey.Translate(),
-                    ArmyAllyTextKey.Translate(),
-                    LetterDefOf.PositiveEvent,
-                    new TargetInfo(firstQualifyingMap.Center, firstQualifyingMap));
-            }
+            if (!sentArmyAlly)
+                TrySendArmyAllyLetterNow();
         }
 
         /// <summary>
@@ -70,7 +61,7 @@ namespace DMS_Legion
             Faction? dmsArmy = GetDmsArmyFaction();
             if (dmsArmy == null || dmsArmy.PlayerRelationKind != FactionRelationKind.Ally)
                 return;
-            Map? map = GetFirstPlayerHomeMapWithWealthAtLeast(WealthThreshold);
+            Map? map = GetFirstPlayerHomeMapWithWealthAtLeast(ArmyAllyWealthThreshold);
             if (map == null)
                 return;
             sentArmyAlly = true;

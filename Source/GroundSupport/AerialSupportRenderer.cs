@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using RimWorld;
 using UnityEngine;
@@ -13,7 +14,7 @@ namespace DMS_Legion.GroundSupport
     /// <summary>
     /// 空中支援渲染器，专门负责飞机贴图的渲染、到达通知和组件协调
     /// </summary>
-    public class AerialSupportRenderer : MapComponent
+    public class AerialSupportRenderer : MapComponent, IThingHolder
     {
         private List<AircraftFlight> activeFlights = new List<AircraftFlight>();
         private List<BombingSequence> activeBombingSequences = new List<BombingSequence>();
@@ -32,6 +33,20 @@ namespace DMS_Legion.GroundSupport
         public AerialSupportRenderer(Map map) : base(map)
         {
             // 效果执行现在由组件直接处理
+        }
+
+        public IThingHolder ParentHolder => map;
+        public ThingOwner GetDirectlyHeldThings() => null!;
+        public void GetChildHolders(List<IThingHolder> children)
+        {
+            foreach (var flight in activeFlights) children.Add(flight);
+        }
+
+        internal void PrepareTroopsForMapRemoval()
+        {
+            foreach (var flight in activeFlights) flight.TryReleaseContents();
+            foreach (var thing in map.listerThings.AllThings.ToArray())
+                if (thing is PawnAerialDrop drop) drop.Destroy();
         }
 
         /// <summary>
@@ -56,7 +71,7 @@ namespace DMS_Legion.GroundSupport
                 // 清理明显无效的对象（比如null引用或损坏的数据）
                 activeFlights ??= new List<AircraftFlight>();
                 activeBombingSequences ??= new List<BombingSequence>();
-                activeFlights.RemoveAll(flight => flight == null || flight.supportType == null);
+                activeFlights.RemoveAll(flight => flight == null || (flight.supportType == null && flight.TryReleaseContents()));
                 activeBombingSequences.RemoveAll(seq => seq == null);
                 foreach (var flight in activeFlights) flight.BindOwner(this);
                 foreach (var sequence in activeBombingSequences) sequence.BindOwner(map);
@@ -74,11 +89,14 @@ namespace DMS_Legion.GroundSupport
             for (int i = count - 1; i >= 0; i--)
             {
                 activeFlights[i].BindOwner(this);
-                if (activeFlights[i].Tick()) activeFlights.RemoveAt(i);
+                if (activeFlights[i].Tick() && activeFlights[i].TryReleaseContents()) activeFlights.RemoveAt(i);
             }
 
             // 更新所有轰炸序列
-            activeBombingSequences.RemoveAll(seq => { seq.BindOwner(map); return seq.Tick(); });
+            if (activeBombingSequences.Count > 0)
+            {
+                activeBombingSequences.RemoveAll(seq => { seq.BindOwner(map); return seq.Tick(); });
+            }
         }
 
         /// <summary>
@@ -561,7 +579,7 @@ namespace DMS_Legion.GroundSupport
     /// - 到达目标点时执行一次性效果
     /// - 支持尾气等视觉效果
     /// </summary>
-    public class AircraftFlight : IExposable
+    public class AircraftFlight : IExposable, IThingHolder
     {
         public Vector3 startPos;
         public Vector3 endPos;
@@ -576,6 +594,15 @@ namespace DMS_Legion.GroundSupport
         public string? sourceTag;
 
         public void BindOwner(AerialSupportRenderer owner) => renderer = owner;
+        public IThingHolder? ParentHolder => renderer;
+        public ThingOwner GetDirectlyHeldThings() => null!;
+        public virtual void GetChildHolders(List<IThingHolder> children) { }
+        public virtual bool TryReleaseContents() => true;
+        public Vector3 FlightDirection => direction;
+        protected void AdvanceProgress()
+        {
+            progress += distance < 0.001f ? 1f : supportType!.FlightSpeedCellsPerTick / distance;
+        }
         protected bool soundPlayed;
         protected int startDrawFrame; // 开始绘制时的游戏帧数，用于计算实际经过的游戏时间
 
@@ -754,16 +781,12 @@ namespace DMS_Legion.GroundSupport
                 float.IsInfinity(supportType.flightSpeed)) return true;
 
             // 普通支援：直线飞行逻辑
-            // 每次tick前进
-            progress += supportType.flightSpeed;
+            // 按固定的每 Tick 格数推进，同时保留航线进度供绘制和存档使用。
+            AdvanceProgress();
 
             // 检查是否到达目标点
             if (!targetReached)
             {
-                Vector3 currentPos = startPos + direction * distance * progress;
-                Vector3 targetPos2D = new Vector3(endPos.x, currentPos.y, endPos.z);
-
-                // 使用距离检查而不是progress >= 1f，更准确
                 if (progress >= 1f)
                 {
                     targetReached = true;
@@ -993,6 +1016,41 @@ namespace DMS_Legion.GroundSupport
         private List<AerialSupportEffectState> effectStates = new List<AerialSupportEffectState>();
         private Dictionary<string, object>? legacyStates;
         private AerialSupportEffectState? currentEffectState;
+
+        public int ElapsedFlightTicks => flightTickCounter;
+        public AerialTroopDropState? TroopDropState
+        {
+            get
+            {
+                foreach (var state in effectStates)
+                    if (state.values.TryGetValue("troopDrop", out var value) && value is AerialTroopDropState drop)
+                        return drop;
+                return null;
+            }
+        }
+
+        internal void SetTroopDropState(CompProperties_AerialSupportEffect_TroopDrop props, AerialTroopDropState state)
+        {
+            SelectEffectState(supportType!.effectComps.IndexOf(props), props);
+            currentEffectState!.values["troopDrop"] = state;
+        }
+
+        internal void ExtendTroopDropPath(float margin)
+        {
+            startPos -= direction * margin;
+            endPos += direction * margin;
+            distance += margin * 2f;
+            CalculateUserLineProgressRange();
+        }
+
+        public override void GetChildHolders(List<IThingHolder> children)
+        {
+            foreach (var state in effectStates)
+                foreach (var value in state.values.Values)
+                    if (value is IThingHolder holder) children.Add(holder);
+        }
+
+        public override bool TryReleaseContents() => TroopDropState?.ReturnToWorld() ?? true;
 
         private void SelectEffectState(int index, CompProperties props)
         {
@@ -1321,7 +1379,7 @@ namespace DMS_Legion.GroundSupport
                         if (compType == null) continue;
 
                         // 查找初始化方法（可选，不是所有效果组件都需要）
-                        MethodInfo initMethod = compType.GetMethod("InitializeExplosionPositions",
+                        MethodInfo? initMethod = compType.GetMethod("InitializeExplosionPositions",
                             BindingFlags.Public | BindingFlags.Static,
                             null,
                             new Type[] { typeof(IntVec3), typeof(IntVec3), compProps.GetType(), typeof(List<IntVec3>).MakeByRefType() },
@@ -1368,6 +1426,18 @@ namespace DMS_Legion.GroundSupport
                 Vector3 currentPos = startPos + direction * distance * progress;
                 currentPos.y = AltitudeLayer.MetaOverlays.AltitudeFor();
 
+                // 近地运输机的视觉高度与下降载体共用；原有支援仍使用原位置。
+                var troopDrop = TroopDropState;
+                if (troopDrop != null)
+                {
+                    Vector3 shadowPos = currentPos;
+                    shadowPos.y = AltitudeLayer.Shadows.AltitudeFor();
+                    var shadow = MaterialPool.MatFrom(supportType.aircraftTexturePath, ShaderDatabase.Transparent,
+                        new Color(0f, 0f, 0f, 0.22f));
+                    GenDraw.DrawQuad(shadow, shadowPos, Quaternion.LookRotation(direction), supportType.drawSize, null);
+                    currentPos += Vector3.forward * troopDrop.Height;
+                }
+
                 // 计算朝向（飞行方向）
                 // 保险机制：如果direction为零向量，使用默认方向
                 Vector3 safeDirection = direction;
@@ -1401,7 +1471,7 @@ namespace DMS_Legion.GroundSupport
 
             // 自定义直线支援：直线飞行 + 连续轰炸
             flightTickCounter++;
-            progress += supportType.flightSpeed;
+            AdvanceProgress();
 
             // 通知效果组件当前飞行状态（通过反射动态调用）
             // 效果组件会直接创建和发射Projectile，由RimWorld引擎自动管理
@@ -1410,9 +1480,6 @@ namespace DMS_Legion.GroundSupport
             // 检查是否到达目标点
             if (!targetReached)
             {
-                Vector3 currentPos = startPos + direction * distance * progress;
-                Vector3 targetPos2D = new Vector3(endPos.x, currentPos.y, endPos.z);
-
                 if (progress >= 1f)
                 {
                     targetReached = true;
@@ -1428,8 +1495,9 @@ namespace DMS_Legion.GroundSupport
             if (renderer?.map is Map map)
             {
                 // 检查当前位置是否在地图范围外
-                if (currentPosCheck.x < -0.5f || currentPosCheck.x > map.Size.x - 0.5f ||
-                    currentPosCheck.z < -0.5f || currentPosCheck.z > map.Size.z - 0.5f)
+                float margin = TroopDropState == null ? 0f : supportType.drawSize + 1f;
+                if (currentPosCheck.x < -0.5f - margin || currentPosCheck.x > map.Size.x - 0.5f + margin ||
+                    currentPosCheck.z < -0.5f - margin || currentPosCheck.z > map.Size.z - 0.5f + margin)
                 {
                     return true;
                 }
@@ -1495,7 +1563,7 @@ namespace DMS_Legion.GroundSupport
 
                         // 性能优化：使用缓存避免重复查找 MethodInfo
                         // 首次调用：查找并缓存，后续调用：直接使用缓存
-                        if (!cachedUpdateMethods.TryGetValue(compType, out MethodInfo updateMethod))
+                        if (!cachedUpdateMethods.TryGetValue(compType, out MethodInfo? updateMethod))
                         {
                             // 首次查找：查找 UpdateDuringFlight 静态方法
                             updateMethod = compType.GetMethod("UpdateDuringFlight",
@@ -1524,14 +1592,13 @@ namespace DMS_Legion.GroundSupport
                         for (int i = 0; i < parameters.Length; i++)
                         {
                             var param = parameters[i];
-                            if (param.ParameterType.IsByRef)
+                            if (param.ParameterType.IsByRef && param.Name is string fieldName)
                             {
                                 // 从参数数组中提取修改后的值
                                 object modifiedValue = methodArgs[i];
                                 
                                 // 写回状态值到通用状态字典
-                                Type actualType = param.ParameterType.GetElementType();
-                                SetStateValue(param.Name, modifiedValue);
+                                SetStateValue(fieldName, modifiedValue);
                             }
                         }
                     }
@@ -1556,7 +1623,8 @@ namespace DMS_Legion.GroundSupport
             {
                 object? argValue = null;
                 bool isRefParam = param.ParameterType.IsByRef;
-                Type actualType = isRefParam ? param.ParameterType.GetElementType() : param.ParameterType;
+                Type? actualType = isRefParam ? param.ParameterType.GetElementType() : param.ParameterType;
+                string paramName = param.Name ?? throw new InvalidOperationException("效果组件参数缺少名称");
 
                 // 匹配标准参数
                 if (actualType == typeof(CustomLineFlight))
@@ -1590,29 +1658,29 @@ namespace DMS_Legion.GroundSupport
                 // 匹配状态字段（ref参数）
                 else if (isRefParam && actualType == typeof(List<IntVec3>))
                 {
-                    argValue = GetStateField<List<IntVec3>>(param.Name);
+                    argValue = GetStateField<List<IntVec3>>(paramName);
                     // 如果状态字段为null，创建默认值
                     if (argValue == null)
                     {
                         argValue = new List<IntVec3>();
-                        SetStateField(param.Name, argValue);
+                        SetStateField(paramName, argValue);
                     }
                 }
                 else if (isRefParam && actualType == typeof(HashSet<int>))
                 {
-                    argValue = GetStateField<HashSet<int>>(param.Name);
+                    argValue = GetStateField<HashSet<int>>(paramName);
                     // 如果状态字段为null，创建默认值
                     if (argValue == null)
                     {
                         argValue = new HashSet<int>();
-                        SetStateField(param.Name, argValue);
+                        SetStateField(paramName, argValue);
                     }
                 }
                 // 匹配值类型状态字段（float, int等）
                 else if (isRefParam && actualType != null && actualType.IsValueType)
                 {
                     // 从通用状态字典中获取
-                    argValue = GetStateValue(param.Name, actualType);
+                    argValue = GetStateValue(paramName, actualType);
                     if (argValue == null)
                     {
                         // 如果不存在，创建默认值
@@ -1621,7 +1689,7 @@ namespace DMS_Legion.GroundSupport
                             argValue = Activator.CreateInstance(actualType);
                             if (argValue != null)
                             {
-                                SetStateValue(param.Name, argValue);
+                                SetStateValue(paramName, argValue);
                             }
                         }
                         catch

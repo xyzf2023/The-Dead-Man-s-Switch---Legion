@@ -26,17 +26,30 @@ namespace DMS_Legion.GroundSupport
     }
 
     /// <summary>
-    /// 全局静音状态：在 muteUntilTick 之前，除 allowedSoundDefName 外的所有音效的 ContextVolumeMultiplier 被置 0（方案 A）。
+    /// 当前游戏的静音状态：随存档保存截止 tick 和允许音效，避免跨游戏会话残留或重启后丢失。
+    /// 在 muteUntilTick 之前，除 allowedSoundDefName 外的所有音效的 ContextVolumeMultiplier 被置 0（方案 A）。
     /// </summary>
-    public static class SoundMuteState
+    public class SoundMuteState : GameComponent
     {
-        private static int muteUntilTick;
-        private static string allowedSoundDefName = "";
+        private int muteUntilTick;
+        private string allowedSoundDefName = "";
+
+        public SoundMuteState(Game game) { }
+
+        public override void ExposeData()
+        {
+            base.ExposeData();
+            Scribe_Values.Look(ref muteUntilTick, "muteUntilTick", 0);
+            Scribe_Values.Look(ref allowedSoundDefName, "allowedSoundDefName", "");
+        }
 
         public static void StartMute(int endTick, string allowedDefName)
         {
-            muteUntilTick = endTick;
-            allowedSoundDefName = allowedDefName ?? "";
+            SoundMuteState? state = Current.Game?.GetComponent<SoundMuteState>();
+            if (state == null) return;
+            // 保留后一次请求覆盖截止时间和允许音效的规则，不叠加静音时长。
+            state.muteUntilTick = endTick;
+            state.allowedSoundDefName = allowedDefName ?? "";
         }
 
         /// <summary>当前是否处于静音期且应拦截该音效（即：在静音期内且 defName 不是允许的）</summary>
@@ -45,13 +58,12 @@ namespace DMS_Legion.GroundSupport
             try
             {
                 if (soundDef == null) return false;
-                // 从未启动过“静音除耳鸣外”（未进存档或未触发核打击等）：直接放行，不访问 Find/Current，避免主菜单等场景报错
-                if (muteUntilTick <= 0) return false;
                 // 未进入存档（主菜单、存档加载中等）时不拦截
-                if (Current.Game == null || Find.TickManager == null) return false;
-                if (Find.TickManager.TicksGame >= muteUntilTick) return false;
-                if (string.IsNullOrEmpty(allowedSoundDefName)) return true;
-                return !string.Equals(soundDef.defName, allowedSoundDefName, StringComparison.OrdinalIgnoreCase);
+                SoundMuteState? state = Current.Game?.GetComponent<SoundMuteState>();
+                if (state == null || state.muteUntilTick <= 0 || Find.TickManager == null) return false;
+                if (Find.TickManager.TicksGame >= state.muteUntilTick) return false;
+                if (string.IsNullOrEmpty(state.allowedSoundDefName)) return true;
+                return !string.Equals(soundDef.defName, state.allowedSoundDefName, StringComparison.OrdinalIgnoreCase);
             }
             catch
             {

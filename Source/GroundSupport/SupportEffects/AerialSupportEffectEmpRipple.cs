@@ -191,7 +191,7 @@ namespace DMS_Legion.GroundSupport.SupportEffects
 
         public override void MapComponentTick()
         {
-            if (activeEmpRippleSequences != null)
+            if (activeEmpRippleSequences != null && activeEmpRippleSequences.Count > 0)
                 activeEmpRippleSequences!.RemoveAll(seq => seq.Tick(this));
 
             int now = Find.TickManager.TicksGame;

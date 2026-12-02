@@ -51,9 +51,15 @@ namespace DMS_Legion.GroundSupport
         public string? appearSound = null;
 
         /// <summary>
-        /// 飞行速度（每tick前进的距离比例）
+        /// 飞行速度配置：乘以 250 后为每 Tick 前进的格数，兼容共用的旧版 XML 数值。
         /// </summary>
         public float flightSpeed = 0.05f;
+
+        /// <summary>独立的空投编成；允许子定义只覆盖兵种和人数，通用效果由父定义提供。</summary>
+        public List<DMS_Legion.GroundSupport.SupportEffects.AerialTroopEntry>? troopDropPawns;
+
+        /// <summary>飞行与投放计划共用的实际速度，单位为格/tick。</summary>
+        public float FlightSpeedCellsPerTick => flightSpeed * 250f;
 
 
         /// <summary>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <JobDef>
+    <defName>DMSL_ElectronicAngelTend</defName>
+    <driverClass>DMS_Legion.Incidents.ElectronicAngel.JobDriver_ElectronicAngelTend</driverClass>
+    <reportString>正在照料 TargetA。</reportString>
+    <casualInterruptible>false</casualInterruptible>
+    <suspendable>false</suspendable>
+  </JobDef>
+</Defs>

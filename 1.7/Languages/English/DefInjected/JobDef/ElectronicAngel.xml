@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <DMSL_ElectronicAngelCarry.reportString>rescuing TargetA.</DMSL_ElectronicAngelCarry.reportString>
+  <DMSL_ElectronicAngelTend.reportString>tending to TargetA.</DMSL_ElectronicAngelTend.reportString>
+  <DMSL_ElectronicAngelTransfusion.reportString>performing a blood transfusion on TargetA.</DMSL_ElectronicAngelTransfusion.reportString>
+</LanguageData>

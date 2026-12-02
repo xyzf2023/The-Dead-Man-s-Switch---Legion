@@ -21,7 +21,7 @@ namespace DMS_Legion
 
     /// <summary>
     /// 修理速度提升 Hediff 组件
-    /// 在添加/移除时主动更新缓存，避免 JobDriver 扫描
+    /// 在添加/移除时更新缓存，读档后首次查询按现有 Hediff 重建
     /// </summary>
     public class HediffComp_RepairSpeedBoost : HediffComp
     {
@@ -55,14 +55,8 @@ namespace DMS_Legion
             base.CompPostPostRemoved();
             if (this.parent?.pawn != null)
             {
-                // 检查是否还有其他修理速度提升 Hediff
-                var otherBoost = this.parent.pawn.health.hediffSet.GetFirstHediffOfDef(
-                    this.parent.def);
-                if (otherBoost == null)
-                {
-                    // 没有其他提升，恢复默认值
-                    RepairSpeedBoostCache.SetSpeedMultiplier(this.parent.pawn, 1f);
-                }
+                // 移除回调发生在 Hediff 离开列表后，下次查询按剩余 Buff 重建。
+                RepairSpeedBoostCache.ClearCache(this.parent.pawn);
             }
         }
     }

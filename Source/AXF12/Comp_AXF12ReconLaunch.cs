@@ -1182,17 +1182,18 @@ namespace DMS_Legion.AXF12
             foreach (var type in EnumerateTypeHierarchy(transporter.GetType()))
             {
                 var prop = type.GetProperty("GroupID", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                if (prop != null && prop.PropertyType == typeof(int))
+                if (prop != null && prop.PropertyType == typeof(int) && prop.GetValue(transporter) is int propertyGroupId)
                 {
-                    return (int)prop.GetValue(transporter);
+                    return propertyGroupId;
                 }
 
                 foreach (var field in type.GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public))
                 {
                     if (field.FieldType == typeof(int) &&
-                        field.Name.IndexOf("group", StringComparison.OrdinalIgnoreCase) >= 0)
+                        field.Name.IndexOf("group", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                        field.GetValue(transporter) is int fieldGroupId)
                     {
-                        return (int)field.GetValue(transporter);
+                        return fieldGroupId;
                     }
                 }
             }

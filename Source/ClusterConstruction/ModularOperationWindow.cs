@@ -190,13 +190,9 @@ namespace DMS_Legion
                 var newMessages = SystemOutputManager.Instance.GetAllMessages();
                 _lastCacheUpdateTime = Time.time;
 
-                // 检查是否有新消息
-                if (_cachedMessages == null || newMessages.Count != _cachedMessages.Count)
-                {
-                    // 有新消息，添加到待显示队列
-                    AddNewMessagesToQueue(newMessages);
-                    _cachedMessages = newMessages;
-                }
+                // 消息池满后数量不变，仍需按 ID 检查新消息
+                AddNewMessagesToQueue(newMessages);
+                _cachedMessages = newMessages;
             }
 
             // 处理逐行显示逻辑
@@ -208,30 +204,28 @@ namespace DMS_Legion
         /// </summary>
         private void AddNewMessagesToQueue(List<SystemMessage> newMessages)
         {
-            if (_cachedMessages == null)
+            int startIndex = 0;
+            if (_cachedMessages != null && _cachedMessages.Count > 0)
             {
-                // 首次加载，添加所有消息
-                foreach (var message in newMessages)
+                // 最后一条旧消息已被淘汰时，从当前快照首条开始
+                string lastMessageId = _cachedMessages[_cachedMessages.Count - 1].Id;
+                for (int i = 0; i < newMessages.Count; i++)
                 {
-                    var lines = SplitMessageIntoLines(message, 400f); // 使用估算宽度，后续会调整
-                    foreach (var line in lines)
+                    if (newMessages[i].Id == lastMessageId)
                     {
-                        _pendingLines.Enqueue(line);
+                        startIndex = i + 1;
+                        break;
                     }
                 }
             }
-            else
+
+            for (int i = startIndex; i < newMessages.Count; i++)
             {
-                // 只添加新增的消息
-                int existingCount = _cachedMessages.Count;
-                for (int i = existingCount; i < newMessages.Count; i++)
+                var message = newMessages[i];
+                var lines = SplitMessageIntoLines(message, 400f); // 使用估算宽度，后续会调整
+                foreach (var line in lines)
                 {
-                    var message = newMessages[i];
-                    var lines = SplitMessageIntoLines(message, 400f); // 使用估算宽度，后续会调整
-                    foreach (var line in lines)
-                    {
-                        _pendingLines.Enqueue(line);
-                    }
+                    _pendingLines.Enqueue(line);
                 }
             }
 
@@ -1917,13 +1911,17 @@ namespace DMS_Legion
 
             // 获取应该显示的行（最新的maxTotalLines行）
             int startIndex = Mathf.Max(0, _displayedLines.Count - maxTotalLines);
-            var linesToShow = _displayedLines.GetRange(startIndex, Mathf.Min(maxTotalLines, _displayedLines.Count));
+            int lineCount = Mathf.Min(maxTotalLines, _displayedLines.Count);
+            if (lineCount < 0)
+            {
+                throw new ArgumentOutOfRangeException("count");
+            }
 
             // 从顶部开始绘制行
             float currentY = rect.y;
-            for (int i = 0; i < linesToShow.Count; i++)
+            for (int i = 0; i < lineCount; i++)
             {
-                var line = linesToShow[i];
+                var line = _displayedLines[startIndex + i];
                 Rect lineRect = new Rect(rect.x, currentY, rect.width, lineHeight);
 
                 // 绘制单行

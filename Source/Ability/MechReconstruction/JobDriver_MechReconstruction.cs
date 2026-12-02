@@ -247,7 +247,11 @@ namespace DMS_Legion
                     Pawn casterOverseer = this.pawn.GetOverseer();
                     
                     // 4. 如果有监管者，输出到下一逻辑并添加新的监管者关系
-                    if (casterOverseer != null && MechanitorUtility.IsMechanitor(casterOverseer))
+                    if (CommanderAutonomyUtility.IsAutonomous(innerPawn))
+                    {
+                        CommanderAutonomyLifecycle.ClearExternalOverseers(innerPawn);
+                    }
+                    else if (casterOverseer != null && MechanitorUtility.IsMechanitor(casterOverseer))
                     {
                         // 为被复活的机械体添加新的监管者关系
                         // 新的监管者为上一步中输出的角色（casterOverseer）

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <DMSL_AerialTroopDrop_NoFaction>没有可用的空投部队派系。</DMSL_AerialTroopDrop_NoFaction>
+  <DMSL_AerialTroopDrop_InvalidPassengers>空投部队必须是同派系、尚未入场且未被其他容器持有的单位。</DMSL_AerialTroopDrop_InvalidPassengers>
+  <DMSL_AerialTroopDrop_NoLandingCells>投放带内没有足够的安全落点，请选择更开阔的位置。</DMSL_AerialTroopDrop_NoLandingCells>
+</LanguageData>

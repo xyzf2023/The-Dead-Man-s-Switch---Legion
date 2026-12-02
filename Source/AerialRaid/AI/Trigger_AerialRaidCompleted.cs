@@ -52,18 +52,9 @@ namespace DMS_Legion.AerialRaid
                 return false;
             }
 
-            // 检查组件状态是否为 Completed
-            // 同时确保组件确实处于活动状态（不是初始的 Completed 状态）
-            // 如果 remainingTicks > 0，说明组件正在倒计时，不应该触发
-            var state = component.GetCurrentState();
-            if (state == AerialRaidPrePhaseState.Completed)
-            {
-                // 检查是否真的完成了（remainingTicks 应该为 0）
-                // 如果 remainingTicks > 0 但状态是 Completed，说明是初始状态，不应该触发
-                return component.GetRemainingTicks() <= 0;
-            }
-
-            return false;
+            // 新场次按编号判断；旧存档的编号为 0，仍按原来的地图倒计时判断。
+            int raidId = (lord.LordJob as LordJob_PagerRaid)?.AirRaidId ?? 0;
+            return !component.IsRaidInProgress(raidId);
         }
     }
 }

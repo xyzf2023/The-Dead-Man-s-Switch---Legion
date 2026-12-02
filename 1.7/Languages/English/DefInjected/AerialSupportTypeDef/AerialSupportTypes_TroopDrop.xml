@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <DMSL_BlackCurtain_GuardianSquad.label>Black Curtain: Guardian Squad</DMSL_BlackCurtain_GuardianSquad.label>
+  <DMSL_BlackCurtain_GuardianSquad.description>The LRST-20 "Black Curtain" makes a low-altitude pass, deploying a Guardian squad from both sides. The mechs go into action after a hard landing.</DMSL_BlackCurtain_GuardianSquad.description>
+  <DMSL_BlackCurtain_CommandoSquad.label>Black Curtain: Commando Squad</DMSL_BlackCurtain_CommandoSquad.label>
+  <DMSL_BlackCurtain_CommandoSquad.description>The LRST-20 "Black Curtain" makes a low-altitude pass, deploying a Commando squad from both sides. The mechs go into action after a hard landing.</DMSL_BlackCurtain_CommandoSquad.description>
+  <DMSL_BlackCurtain_UnknownHeavy.label>Black Curtain: Unknown Heavy Mech Team</DMSL_BlackCurtain_UnknownHeavy.label>
+  <DMSL_BlackCurtain_UnknownHeavy.description>The LRST-20 "Black Curtain" makes a low-altitude pass, deploying an unknown heavy mech team from both sides. The mechs go into action after a hard landing.</DMSL_BlackCurtain_UnknownHeavy.description>
+  <DMSL_BlackCurtain_UnknownCombat.label>Black Curtain: Unknown Mech Support</DMSL_BlackCurtain_UnknownCombat.label>
+  <DMSL_BlackCurtain_UnknownCombat.description>The LRST-20 "Black Curtain" makes a low-altitude pass, deploying an unknown mech support force from both sides.</DMSL_BlackCurtain_UnknownCombat.description>
+  <DMSL_BlackCurtain_AngelCombat.label>Black Curtain: Electronic Angel Combat Force</DMSL_BlackCurtain_AngelCombat.label>
+  <DMSL_BlackCurtain_AngelCombat.description>The LRST-20 "Black Curtain" makes a low-altitude pass, deploying Electronic Angel combat mechs from both sides.</DMSL_BlackCurtain_AngelCombat.description>
+  <DMSL_BlackCurtain_AngelSquad.label>Black Curtain: Electronic Angel Support Squad</DMSL_BlackCurtain_AngelSquad.label>
+  <DMSL_BlackCurtain_AngelSquad.description>The LRST-20 "Black Curtain" makes a low-altitude pass, deploying an Electronic Angel support squad from both sides.</DMSL_BlackCurtain_AngelSquad.description>
+  <DMSL_BlackCurtain_AngelGuardian.label>Black Curtain: Electronic Angel Guardian Team</DMSL_BlackCurtain_AngelGuardian.label>
+  <DMSL_BlackCurtain_AngelGuardian.description>The LRST-20 "Black Curtain" makes a low-altitude pass, deploying an Electronic Angel Guardian team from both sides. The mechs go into action after a hard landing.</DMSL_BlackCurtain_AngelGuardian.description>
+  <DMSL_BlackCurtain_AngelMixed.label>Black Curtain: Electronic Angel Mixed Team</DMSL_BlackCurtain_AngelMixed.label>
+  <DMSL_BlackCurtain_AngelMixed.description>The LRST-20 "Black Curtain" makes a low-altitude pass, deploying a mixed Electronic Angel team from both sides. The mechs go into action after a hard landing.</DMSL_BlackCurtain_AngelMixed.description>
+  <DMSL_BlackCurtain_AngelRifle.label>Black Curtain: Electronic Angel Rifle Team</DMSL_BlackCurtain_AngelRifle.label>
+  <DMSL_BlackCurtain_AngelRifle.description>The LRST-20 "Black Curtain" makes a low-altitude pass, deploying an Electronic Angel rifle team from both sides. The mechs go into action after a hard landing.</DMSL_BlackCurtain_AngelRifle.description>
+  <DMSL_BlackCurtain_AngelHeavy.label>Black Curtain: Electronic Angel Heavy Team</DMSL_BlackCurtain_AngelHeavy.label>
+  <DMSL_BlackCurtain_AngelHeavy.description>The LRST-20 "Black Curtain" makes a low-altitude pass, deploying an Electronic Angel heavy team from both sides. The mechs go into action after a hard landing.</DMSL_BlackCurtain_AngelHeavy.description>
+  <DMSL_BlackCurtain_Doctor.label>Black Curtain: Electronic Angel Doctor Frame</DMSL_BlackCurtain_Doctor.label>
+  <DMSL_BlackCurtain_Doctor.description>The LRST-20 "Black Curtain" makes a low-altitude pass, deploying an Electronic Angel Doctor Frame from its side. The mech enters action after a hard landing.</DMSL_BlackCurtain_Doctor.description>
+</LanguageData>

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Patch>
+  <!-- 直接扩展既有事件；1.6 不加载此补丁，继续使用原有空投舱。 -->
+  <Operation Class="PatchOperationAddModExtension">
+    <xpath>Defs/IncidentDef[defName="DMSL_UnknownMechSupport"]</xpath>
+    <value>
+      <li Class="DMS_Legion.GroundSupport.AerialTroopSupportExtension">
+        <waves>
+          <li><supportType>DMSL_BlackCurtain_UnknownCombat</supportType></li>
+        </waves>
+      </li>
+    </value>
+  </Operation>
+
+  <Operation Class="PatchOperationAddModExtension">
+    <xpath>Defs/IncidentDef[defName="DMSL_ElectronicAngelSupport"]</xpath>
+    <value>
+      <li Class="DMS_Legion.GroundSupport.AerialTroopSupportExtension">
+        <waves>
+          <!-- 四支独立战斗编队；医护由事件单独安排空投仓。 -->
+          <li><supportType>DMSL_BlackCurtain_AngelSquad</supportType><count>4</count></li>
+        </waves>
+      </li>
+    </value>
+  </Operation>
+</Patch>

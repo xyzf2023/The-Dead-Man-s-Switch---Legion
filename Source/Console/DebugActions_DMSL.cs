@@ -6,6 +6,7 @@ using LudeonTK;
 using RimWorld;
 using UnityEngine;
 using Verse;
+using Verse.AI;
 using DMS_Legion;
 using DMS_Legion.AerialRaid.AerialRaidComponents;
 using DMS_Legion.GroundSupport;
@@ -82,26 +83,26 @@ namespace DMS_Legion.Console
             BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
             
             // 设置状态为 Completed
-            FieldInfo stateField = componentType.GetField("currentState", flags);
+            FieldInfo? stateField = componentType.GetField("currentState", flags);
             stateField?.SetValue(prePhaseComponent, AerialRaidPrePhaseState.Completed);
             
             // 设置剩余时间为 0
-            FieldInfo ticksField = componentType.GetField("remainingTicks", flags);
+            FieldInfo? ticksField = componentType.GetField("remainingTicks", flags);
             ticksField?.SetValue(prePhaseComponent, 0);
             
             // 清除目标坐标
-            FieldInfo targetField = componentType.GetField("targetCell", flags);
+            FieldInfo? targetField = componentType.GetField("targetCell", flags);
             targetField?.SetValue(prePhaseComponent, IntVec3.Invalid);
             
             // 重置决策 Tick
-            FieldInfo decisionField = componentType.GetField("lastDecisionTick", flags);
+            FieldInfo? decisionField = componentType.GetField("lastDecisionTick", flags);
             decisionField?.SetValue(prePhaseComponent, -1);
             
             // 重置显示状态（避免下次复用残留）
-            FieldInfo displayPosField = componentType.GetField("crosshairHasDisplayPos", flags);
+            FieldInfo? displayPosField = componentType.GetField("crosshairHasDisplayPos", flags);
             displayPosField?.SetValue(prePhaseComponent, false);
             
-            FieldInfo visualTargetField = componentType.GetField("lastVisualTargetCell", flags);
+            FieldInfo? visualTargetField = componentType.GetField("lastVisualTargetCell", flags);
             visualTargetField?.SetValue(prePhaseComponent, IntVec3.Invalid);
 
             Messages.Message("空袭倒计时已终止", MessageTypeDefOf.PositiveEvent);
@@ -213,6 +214,227 @@ namespace DMS_Legion.Console
 
             DigitalAngelRelationAligner.AlignRelations(faction, sendLetters: false);
             Messages.Message("已执行电子天使派系关系修正", MessageTypeDefOf.PositiveEvent);
+        }
+
+        /// <summary>
+        /// 在当前主地图布置黑衣人事件的测试场景；事件仍由原版叙事者判断和排队。
+        /// </summary>
+        [DebugAction("DMS 军团", name = "测试电子天使事件", allowedGameStates = AllowedGameStates.PlayingOnMap)]
+        private static void PrepareElectronicAngelTest()
+        {
+            Map? map = Find.CurrentMap;
+            if (map == null || !map.IsPlayerHome)
+            {
+                Messages.Message("需要处于玩家主地图", MessageTypeDefOf.RejectInput);
+                return;
+            }
+
+            const int testPawnCount = 4;
+            const int testBedCount = 4;
+            List<Pawn> existing = map.mapPawns.FreeColonistsSpawned.ToList();
+            IntVec3 center = existing.FirstOrDefault(p => p.Spawned)?.Position ?? map.Center;
+            if (!center.Standable(map) && !CellFinder.TryFindRandomCell(map,
+                c => c.Standable(map) && !c.Fogged(map), out center))
+            {
+                Messages.Message("未找到可用于布置测试场景的位置", MessageTypeDefOf.RejectInput);
+                return;
+            }
+            var spawned = new List<Pawn>();
+            IncidentDef? blackIncident = DefDatabase<IncidentDef>.GetNamedSilentFail("StrangerInBlackJoin");
+            int queuedBefore = CountQueuedBlackIncidents(blackIncident);
+
+            for (int i = 0; i < testPawnCount; i++)
+            {
+                if (!CellFinder.TryFindRandomCellNear(center, map, 25,
+                    cell => IsSafeTestPawnCell(cell, map) &&
+                        map.reachability.CanReach(center, cell, PathEndMode.OnCell, TraverseMode.PassDoors, Danger.Deadly),
+                    out IntVec3 cell))
+                    break;
+
+                Pawn? pawn = null;
+                try
+                {
+                    var request = new PawnGenerationRequest(PawnKindDefOf.Colonist, Faction.OfPlayer,
+                        tile: map.Tile, forceGenerateNewPawn: true, canGeneratePawnRelations: false,
+                        developmentalStages: DevelopmentalStage.Adult);
+                    pawn = PawnGenerator.GeneratePawn(request);
+                    if (pawn == null)
+                        continue;
+                    GenSpawn.Spawn(pawn, cell, map);
+                    if (pawn.Spawned && pawn.Map == map)
+                        spawned.Add(pawn);
+                }
+                catch (Exception ex)
+                {
+                    // SpawnSetup 的后置操作也可能抛异常；已入场的 Pawn 必须保留并参与后续处置。
+                    if (pawn != null && pawn.Spawned && pawn.Map == map && !spawned.Contains(pawn))
+                        spawned.Add(pawn);
+                    Log.Error("[DMS_Legion] 测试殖民者生成失败：" + ex);
+                }
+                finally
+                {
+                    if (pawn != null && !pawn.Spawned && !pawn.Destroyed && pawn.holdingOwner == null &&
+                        !Find.WorldPawns.Contains(pawn))
+                        Find.WorldPawns.PassToWorld(pawn, RimWorld.Planet.PawnDiscardDecideMode.Discard);
+                }
+            }
+
+            int beds = 0;
+            for (int i = 0; i < testBedCount; i++)
+            {
+                if (!CellFinder.TryFindRandomCellNear(center, map, 25,
+                    cell => IsSafeTestBedCell(cell, map) &&
+                        map.reachability.CanReach(center, cell, PathEndMode.OnCell, TraverseMode.PassDoors, Danger.Deadly),
+                    out IntVec3 cell))
+                    break;
+
+                Thing? created = null;
+                try
+                {
+                    created = ThingMaker.MakeThing(ThingDefOf.Bed, ThingDefOf.Steel);
+                    if (GenSpawn.Spawn(created, cell, map, Rot4.North) is Building_Bed bed)
+                    {
+                        bed.SetFaction(Faction.OfPlayer);
+                        bed.Medical = true;
+                        beds++;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Log.Error("[DMS_Legion] 测试医疗床生成失败：" + ex);
+                }
+                finally
+                {
+                    if (created != null && !created.Spawned && !created.Destroyed && created.holdingOwner == null)
+                        created.Destroy();
+                }
+            }
+
+            // 先生成全部新殖民者并更新历史人口，再先处理旧人、最后处理新人。
+            // 这样最后一次倒地才会让原版触发器判断全体殖民者状态。
+            Find.StoryWatcher.statsRecord.UpdateGreatestPopulation();
+            var targets = new List<Pawn>(existing);
+            targets.AddRange(spawned);
+            foreach (Pawn pawn in targets)
+            {
+                if (pawn == null || pawn.Dead || pawn.Downed || !pawn.Spawned || pawn.Map != map)
+                    continue;
+                try
+                {
+                    HealthUtility.DamageUntilDowned(pawn);
+                }
+                catch (Exception ex)
+                {
+                    Log.Error($"[DMS_Legion] 测试殖民者 {pawn.LabelShort} 受伤失败：{ex}");
+                }
+            }
+
+            // 原版 BloodLoss 的极重阶段从 0.6 开始；原有失血只提升至该阈值，不重复叠加。
+            const float extremeBloodLossSeverity = 0.6f;
+            foreach (Pawn pawn in targets)
+            {
+                if (pawn == null || pawn.Dead || !pawn.Downed || !pawn.Spawned || pawn.Map != map)
+                    continue;
+                try
+                {
+                    Hediff? bloodLoss = pawn.health.hediffSet.GetFirstHediffOfDef(HediffDefOf.BloodLoss);
+                    if (bloodLoss == null)
+                    {
+                        bloodLoss = HediffMaker.MakeHediff(HediffDefOf.BloodLoss, pawn);
+                        bloodLoss.Severity = extremeBloodLossSeverity;
+                        pawn.health.AddHediff(bloodLoss);
+                    }
+                    else if (bloodLoss.Severity < extremeBloodLossSeverity)
+                    {
+                        bloodLoss.Severity = extremeBloodLossSeverity;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Log.Error($"[DMS_Legion] 测试殖民者 {pawn.LabelShort} 添加失血失败：{ex}");
+                }
+            }
+
+            int downed = targets.Count(p => p != null && p.Spawned && p.Map == map && p.Downed && !p.Dead);
+            int dead = targets.Count(p => p != null && p.Dead);
+            int notDowned = targets.Count(p => p != null && !p.Dead && p.Spawned && p.Map == map && !p.Downed);
+            int extremeBloodLoss = targets.Count(p => p != null && !p.Dead && p.Downed &&
+                p.Spawned && p.Map == map &&
+                (p.health.hediffSet.GetFirstHediffOfDef(HediffDefOf.BloodLoss)?.Severity ?? 0f) >= extremeBloodLossSeverity);
+            Messages.Message($"电子天使测试场景：新增殖民者 {spawned.Count}/{testPawnCount}，" +
+                $"医疗床 {beds}/{testBedCount}，倒地 {downed}（极重失血 {extremeBloodLoss}），未倒地 {notDowned}，死亡 {dead}。",
+                MessageTypeDefOf.NeutralEvent);
+
+            ReportElectronicAngelTestConditions(map, blackIncident, queuedBefore);
+        }
+
+        private static bool IsSafeTestPawnCell(IntVec3 cell, Map map)
+        {
+            return cell.InBounds(map) && cell.Standable(map) && !cell.Fogged(map) &&
+                !cell.ContainsStaticFire(map) && !cell.GetThingList(map).Any(t =>
+                    t is Pawn || t.def.category == ThingCategory.Building || t.def.category == ThingCategory.Item) &&
+                !GenSpawn.WouldWipeAnythingWith(cell, Rot4.North, PawnKindDefOf.Colonist.race, map, _ => true);
+        }
+
+        private static bool IsSafeTestBedCell(IntVec3 cell, Map map)
+        {
+            ThingDef bedDef = ThingDefOf.Bed;
+            CellRect rect = GenAdj.OccupiedRect(cell, Rot4.North, bedDef.Size);
+            if (!rect.InBounds(map) || !GenConstruct.CanPlaceBlueprintAt(
+                bedDef, cell, Rot4.North, map, stuffDef: ThingDefOf.Steel).Accepted ||
+                GenSpawn.WouldWipeAnythingWith(cell, Rot4.North, bedDef, map, _ => true))
+                return false;
+
+            foreach (IntVec3 part in rect)
+            {
+                if (!part.Standable(map) || part.Fogged(map) || part.ContainsStaticFire(map) ||
+                    part.GetRoom(map)?.IsPrisonCell == true ||
+                    part.GetThingList(map).Any(t => t is Pawn || t.def.category == ThingCategory.Building ||
+                        t.def.category == ThingCategory.Item))
+                    return false;
+            }
+            return true;
+        }
+
+        private static int CountQueuedBlackIncidents(IncidentDef? incident)
+        {
+            if (incident == null || Find.Storyteller?.incidentQueue == null) return 0;
+            int count = 0;
+            foreach (QueuedIncident queued in Find.Storyteller.incidentQueue)
+                if (queued.FiringIncident?.def == incident) count++;
+            return count;
+        }
+
+        private static void ReportElectronicAngelTestConditions(Map map, IncidentDef? incident, int queuedBefore)
+        {
+            var warnings = new List<string>();
+            if (Find.AnyPlayerHomeMap != map)
+                warnings.Add("原版触发器可能选择另一张玩家主地图");
+            if (incident == null)
+                warnings.Add("未找到原版黑衣人事件");
+            else if (Find.AnyPlayerHomeMap != null && incident.Worker.FiredTooRecently(Find.AnyPlayerHomeMap))
+                warnings.Add("原版黑衣人事件仍在冷却");
+
+            int activeElsewhere = PawnsFinder.AllMapsCaravansAndTravellingTransporters_Alive_OfPlayerFaction
+                .Count(p => p.RaceProps.Humanlike && !p.IsPrisoner && !p.Downed);
+            if (activeElsewhere > 0)
+                warnings.Add($"仍有 {activeElsewhere} 名人形玩家角色未倒地（包括其他地图或商队）");
+
+            var settings = DMSL_ModSettings.settings;
+            string? storyteller = Find.Storyteller?.def?.defName;
+            if (settings == null || !settings.enableElectronicAngelSupport)
+                warnings.Add("电子天使支援设置未开启");
+            else if (!settings.electronicAngelNoStorytellerLimit &&
+                storyteller != "DMSL_Storyteller_Elisa" && storyteller != "DMSL_Storyteller_Raphael")
+                warnings.Add("当前叙事者不满足电子天使设置");
+
+            int queuedAfter = CountQueuedBlackIncidents(incident);
+            string result = queuedAfter > queuedBefore
+                ? "原版黑衣人事件已由叙事者排队。"
+                : "原版黑衣人事件未新排队；此选项不会强制发信。";
+            if (warnings.Count > 0)
+                result += "\n可能原因：" + string.Join("；", warnings) + "。";
+            Messages.Message(result, warnings.Count > 0 ? MessageTypeDefOf.CautionInput : MessageTypeDefOf.NeutralEvent);
         }
 
         /// <summary>
