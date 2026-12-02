@@ -47,11 +47,9 @@ namespace DMS_Legion
                 return false;
             Map? map = pawn.Map;
             if (DMSL_ModSettings.settings?.enableDrillingBargeDeepDrill != true
-                || map == null || !CanDrillAt(c, map) || c.IsForbidden(pawn))
+                || map == null || !IsValidStationForPawn(c, map, pawn))
                 return false;
-            if (!c.InAllowedArea(pawn))
-                return false;
-            if (!HasDrillWorkAt(c, map))
+            if (!HasDrillWorkAt(c, map, pawn))
                 return false;
             if (!pawn.CanReserve(c, 1, -1, null, forced))
                 return false;
@@ -61,12 +59,20 @@ namespace DMS_Legion
         internal static bool HasDrillWork(Map map) => DeepResourceGridTrackerComponent.HasAnyDeepResource(map)
             || map.GetComponent<DeepResourceGridTrackerComponent>().HasPendingPortions;
 
-        internal static bool HasDrillWorkAt(IntVec3 center, Map map)
+        internal static bool HasDrillWorkAt(IntVec3 center, Map map, Pawn pawn)
         {
             var tracker = map.GetComponent<DeepResourceGridTrackerComponent>();
-            return tracker?.HasReadyPortionNear(center) == true
+            return tracker?.HasReadyPortionNear(center, pawn) == true
                 || TryGetDeepResource(center, map, out _, out _, out _, applyExclusions: true, pendingTracker: tracker);
         }
+
+        private static bool IsValidStationForPawn(IntVec3 center, Map map, Pawn pawn) =>
+            CanDrillAt(center, map) && !center.IsForbidden(pawn) && center.InAllowedArea(pawn);
+
+        internal static bool CanUseDeliveryCenter(IntVec3 center, Map map, Pawn pawn) =>
+            IsValidStationForPawn(center, map, pawn)
+            && pawn.CanReserve(center, 1, -1, null, false)
+            && pawn.CanReach(center, PathEndMode.OnCell, Danger.Deadly);
 
         public override Job JobOnCell(Pawn pawn, IntVec3 cell, bool forced = false)
         {

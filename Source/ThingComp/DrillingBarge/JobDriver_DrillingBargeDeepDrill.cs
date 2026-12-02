@@ -47,7 +47,7 @@ namespace DMS_Legion
             {
                 // 抵达时复核站位及深矿，处理旧缓存、地形变化和他人已采空的情况。
                 if (!WorkGiver_DrillingBargeDeepDrill.CanDrillAt(CenterCell, Map)
-                    || !WorkGiver_DrillingBargeDeepDrill.HasDrillWorkAt(CenterCell, Map))
+                    || !WorkGiver_DrillingBargeDeepDrill.HasDrillWorkAt(CenterCell, Map, pawn))
                     pawn.jobs.curDriver.ReadyForNextToil();
             };
             work.tickIntervalAction = delegate (int delta)

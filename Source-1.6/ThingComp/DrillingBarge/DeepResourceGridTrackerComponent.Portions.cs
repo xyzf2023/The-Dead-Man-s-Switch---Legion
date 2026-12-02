@@ -23,15 +23,19 @@ namespace DMS_Legion
             private HashSet<IntVec3>? _deferredCenters;
             private int _retryAfter;
 
-            internal bool CanAttemptAt(IntVec3 center, int tick) =>
-                _deferredCenters == null || tick >= _retryAfter || !_deferredCenters.Contains(center);
+            internal bool WasDeferredAt(IntVec3 center) => _deferredCenters?.Contains(center) == true;
+
+            internal bool CanRetry(int tick) => tick >= _retryAfter;
 
             internal void DeferAt(IntVec3 center, int tick)
             {
                 _deferredCenters ??= new HashSet<IntVec3>();
-                if (tick >= _retryAfter)
+                // 重新尝试已失败站位才开启新一轮；走到未尝试的站位时，即使已超时也保留本轮记录。
+                if (!_deferredCenters.Add(center))
+                {
                     _deferredCenters.Clear();
-                _deferredCenters.Add(center);
+                    _deferredCenters.Add(center);
+                }
                 _retryAfter = tick + 120;
             }
 
@@ -76,9 +80,9 @@ namespace DMS_Legion
 
         internal bool HasPendingPortionAt(IntVec3 cell) => _portions.ContainsKey(cell);
 
-        internal bool HasReadyPortionNear(IntVec3 center) => FindReadyPortionCell(center).IsValid;
+        internal bool HasReadyPortionNear(IntVec3 center, Pawn driller) => FindReadyPortionCell(center, driller).IsValid;
 
-        private IntVec3 FindReadyPortionCell(IntVec3 center)
+        private IntVec3 FindReadyPortionCell(IntVec3 center, Pawn driller)
         {
             if (_portions.Count > 0)
             {
@@ -86,11 +90,27 @@ namespace DMS_Legion
                 for (int i = 0; i < DeepDrillUtility.NumCellsToScan; i++)
                 {
                     IntVec3 cell = center + GenRadial.RadialPattern[i];
-                    if (_portions.TryGetValue(cell, out var portion) && portion.CanAttemptAt(center, tick))
+                    if (!_portions.TryGetValue(cell, out var portion))
+                        continue;
+                    if (!portion.WasDeferredAt(center)
+                        || (portion.CanRetry(tick) && !HasUntriedDeliveryCenter(cell, portion, driller)))
                         return cell;
                 }
             }
             return IntVec3.Invalid;
+        }
+
+        private bool HasUntriedDeliveryCenter(IntVec3 oreCell, DrillPortion portion, Pawn driller)
+        {
+            // 冷却届满只允许重试；同一批次还有这台驳机可用的未试站位时，优先换站。
+            for (int i = 0; i < DeepDrillUtility.NumCellsToScan; i++)
+            {
+                IntVec3 center = oreCell - GenRadial.RadialPattern[i];
+                if (!portion.WasDeferredAt(center)
+                    && WorkGiver_DrillingBargeDeepDrill.CanUseDeliveryCenter(center, map, driller))
+                    return true;
+            }
+            return false;
         }
 
         internal IEnumerable<IntVec3> IncludePendingWorkCells(IEnumerable<IntVec3> candidates)
@@ -137,7 +157,7 @@ namespace DMS_Legion
 
         internal bool TryDeliverPending(IntVec3 center, Pawn driller)
         {
-            IntVec3 cell = FindReadyPortionCell(center);
+            IntVec3 cell = FindReadyPortionCell(center, driller);
             if (!cell.IsValid)
                 return false;
             var portion = _portions[cell];
