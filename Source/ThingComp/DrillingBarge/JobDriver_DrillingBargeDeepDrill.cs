@@ -47,18 +47,19 @@ namespace DMS_Legion
             {
                 // 抵达时复核站位及深矿，处理旧缓存、地形变化和他人已采空的情况。
                 if (!WorkGiver_DrillingBargeDeepDrill.CanDrillAt(CenterCell, Map)
-                    || !WorkGiver_DrillingBargeDeepDrill.HasDrillWorkAt(CenterCell, Map, pawn))
+                    || !WorkGiver_DrillingBargeDeepDrill.HasDrillWorkAt(CenterCell, Map))
                     pawn.jobs.curDriver.ReadyForNextToil();
             };
             work.tickIntervalAction = delegate (int delta)
             {
                 Pawn actor = work.actor;
                 tracker ??= DeepResourceGridTrackerComponent.GetOrCreate(Map)!;
-                // 先续交已完成钻探的批次。等待空位期间不再钻探、累计经验或重算产率。
+                // 优先续交可尝试的批次，暂时放不下的批次可换站续交。
                 if (tracker.TryDeliverPending(CenterCell, actor))
                     return;
                 if (!WorkGiver_DrillingBargeDeepDrill.TryGetDeepResource(CenterCell, Map,
-                    out ThingDef resource, out int available, out IntVec3 oreCell))
+                    out ThingDef resource, out int available, out IntVec3 oreCell,
+                    applyExclusions: true, pendingTracker: tracker))
                 {
                     ReadyForNextToil();
                     return;

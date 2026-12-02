@@ -19,7 +19,21 @@ namespace DMS_Legion
             internal int OutputTotal;
             internal int Delivered;
             internal int OutputLimit;
-            internal int NextAttemptTick;
+            // 本轮只跳过放置失败的站位，让驳机有时间试完其他候选。短时退避无需存档。
+            private HashSet<IntVec3>? _deferredCenters;
+            private int _retryAfter;
+
+            internal bool CanAttemptAt(IntVec3 center, int tick) =>
+                _deferredCenters == null || tick >= _retryAfter || !_deferredCenters.Contains(center);
+
+            internal void DeferAt(IntVec3 center, int tick)
+            {
+                _deferredCenters ??= new HashSet<IntVec3>();
+                if (tick >= _retryAfter)
+                    _deferredCenters.Clear();
+                _deferredCenters.Add(center);
+                _retryAfter = tick + 120;
+            }
 
             // 每次扣除累计应扣量的差额。向上取整确保已交付的成品都有原矿支付。
             internal int OreCharged => (int)(((long)OreUnits * Delivered + OutputTotal - 1) / OutputTotal);
@@ -37,7 +51,6 @@ namespace DMS_Legion
                 Scribe_Values.Look(ref OutputTotal, "outputTotal");
                 Scribe_Values.Look(ref Delivered, "delivered");
                 Scribe_Values.Look(ref OutputLimit, "outputLimit");
-                Scribe_Values.Look(ref NextAttemptTick, "nextAttemptTick");
             }
         }
 
@@ -61,16 +74,19 @@ namespace DMS_Legion
 
         internal bool HasPendingPortions => _portions.Count > 0;
 
-        internal bool HasPendingNear(IntVec3 center) => FindPendingCell(center).IsValid;
+        internal bool HasPendingPortionAt(IntVec3 cell) => _portions.ContainsKey(cell);
 
-        private IntVec3 FindPendingCell(IntVec3 center)
+        internal bool HasReadyPortionNear(IntVec3 center) => FindReadyPortionCell(center).IsValid;
+
+        private IntVec3 FindReadyPortionCell(IntVec3 center)
         {
             if (_portions.Count > 0)
             {
+                int tick = Find.TickManager.TicksGame;
                 for (int i = 0; i < DeepDrillUtility.NumCellsToScan; i++)
                 {
                     IntVec3 cell = center + GenRadial.RadialPattern[i];
-                    if (_portions.ContainsKey(cell))
+                    if (_portions.TryGetValue(cell, out var portion) && portion.CanAttemptAt(center, tick))
                         return cell;
                 }
             }
@@ -121,20 +137,16 @@ namespace DMS_Legion
 
         internal bool TryDeliverPending(IntVec3 center, Pawn driller)
         {
-            IntVec3 cell = FindPendingCell(center);
+            IntVec3 cell = FindReadyPortionCell(center);
             if (!cell.IsValid)
                 return false;
             var portion = _portions[cell];
-            int tick = Find.TickManager.TicksGame;
-            if (tick < portion.NextAttemptTick)
-                return true;
 
             NotifyPortionReserveChanged(cell);
             int remaining = portion.OutputLimit - portion.Delivered;
             if (remaining <= 0)
-                return false;
+                return true;
 
-            portion.NextAttemptTick = tick + 120;
             Thing product = ThingMaker.MakeThing(portion.Resource);
             product.stackCount = remaining;
             int placed = 0;
@@ -145,6 +157,9 @@ namespace DMS_Legion
             }
             finally
             {
+                if (placed < remaining)
+                    portion.DeferAt(center, Find.TickManager.TicksGame);
+
                 // 原版返回失败前可能已并入多堆。只按回调确认的地面增量结算，余量由批次持有。
                 if (placed > 0)
                 {
@@ -160,6 +175,7 @@ namespace DMS_Legion
                         Find.HistoryEventsManager.RecordEvent(new HistoryEvent(HistoryEventDefOf.Mined, driller.Named(HistoryEventArgsNames.Doer)));
                 }
             }
+            // 本次只处理一批；同站其他批次和该批次未受阻的站位仍可尝试。
             return true;
         }
     }
