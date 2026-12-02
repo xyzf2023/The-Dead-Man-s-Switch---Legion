@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using RimWorld;
 using RimWorld.Planet;
 using Verse;
+using Verse.AI;
 
 namespace DMS_Legion
 {
@@ -86,6 +87,20 @@ namespace DMS_Legion
             Find.FactionManager.Add(faction);
             digitalAngelFactionProcessed = true;
             ApplyPendingRelations(faction);
+            RefreshAttackTargets();
+        }
+
+        private static void RefreshAttackTargets()
+        {
+            // 原版新增派系时只创建空的攻击目标集合。外交初始化后，刷新各地图已登记的目标。
+            foreach (Map map in Find.Maps)
+            {
+                foreach (Thing thing in map.spawnedThings)
+                {
+                    if (thing is IAttackTarget target)
+                        map.attackTargetsCache.UpdateTarget(target);
+                }
+            }
         }
 
         private void RememberRelation(Faction owner, Faction other, Faction player)
