@@ -1,5 +1,6 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
+set "ERRORLEVEL="
 
 REM Sync only loadable mod files to RimWorld Mods. Place this file in the mod root.
 REM Usage: double-click to sync, or pass --preview to list changes only.
@@ -47,24 +48,6 @@ if not exist "%SRC%\LoadFolders.xml" (
     echo [ERROR] LoadFolders.xml is missing.
     goto :fail
 )
-for %%D in (About Defs Defs\Defs Defs\Languages Defs\Patches Defs\Odyssey Defs\Royalty 1.6 Content 1.6\AncientCorps 1.6\Motorized 1.6\CombatExtended 1.7) do (
-    if not exist "%SRC%\%%D\" (
-        echo [ERROR] Required mod folder is missing: %%D
-        goto :fail
-    )
-)
-if not exist "%SRC%\1.6\Assemblies\DMS_Legion.dll" (
-    echo [ERROR] Main assembly is missing. Build it before syncing.
-    goto :fail
-)
-if not exist "%SRC%\1.7\Assemblies\DMS_Legion.dll" (
-    echo [ERROR] 1.7 main assembly is missing. Build it before syncing.
-    goto :fail
-)
-if not exist "%SRC%\1.6\CombatExtended\Assemblies\DMS_Legion_CE.dll" (
-    echo [ERROR] CE assembly is missing. Build it before syncing.
-    goto :fail
-)
 if not exist "%DST_ROOT%\" (
     echo [ERROR] RimWorld Mods folder does not exist: %DST_ROOT%
     goto :fail
@@ -81,6 +64,9 @@ for %%D in (About Defs Content 1.6 1.7) do (
     if errorlevel 8 goto :fail
 )
 copy /Y "%SRC%\LoadFolders.xml" "%STAGE%\LoadFolders.xml" >nul
+if errorlevel 1 goto :fail
+
+call :validateStage
 if errorlevel 1 goto :fail
 
 echo.
@@ -127,6 +113,26 @@ echo.
 echo [DMSL] Sync failed.
 if "%~1"=="" pause
 exit /b 1
+
+:validateStage
+powershell.exe -NoProfile -NonInteractive -Command ^
+    "$ErrorActionPreference = 'Stop';" ^
+    "foreach ($file in 'About/About.xml', '1.6/Assemblies/DMS_Legion.dll', '1.7/Assemblies/DMS_Legion.dll', '1.6/CombatExtended/Assemblies/DMS_Legion_CE.dll') {" ^
+    "    $path = Join-Path $env:STAGE $file;" ^
+    "    if (![IO.File]::Exists($path) -or (Get-Item -LiteralPath $path).Length -eq 0) { throw ('Missing or empty staged file: ' + $file) }" ^
+    "};" ^
+    "$manifest = [xml][IO.File]::ReadAllText((Join-Path $env:STAGE 'LoadFolders.xml'));" ^
+    "$required = @('Defs/Defs', 'Defs/Languages', 'Defs/Patches', '1.6/Defs', '1.7/Defs', '1.7/Languages', '1.7/Patches');" ^
+    "foreach ($version in 'v1.6', 'v1.7') {" ^
+    "    $entries = $manifest.SelectNodes('/loadFolders/' + $version + '/li');" ^
+    "    if ($entries.Count -eq 0) { throw ('Missing staged load folders for ' + $version) };" ^
+    "    foreach ($entry in $entries) { $required += $entry.InnerText.Trim() }" ^
+    "};" ^
+    "foreach ($folder in ($required | Select-Object -Unique)) {" ^
+    "    $path = Join-Path $env:STAGE $folder;" ^
+    "    if (!(Test-Path -LiteralPath $path -PathType Container) -or !(Get-ChildItem -LiteralPath $path -File -Recurse | Select-Object -First 1)) { throw ('Missing or empty staged mod folder: ' + $folder) }" ^
+    "}"
+exit /b %ERRORLEVEL%
 
 :cleanup
 if not defined STAGE exit /b 0
