@@ -66,8 +66,6 @@ for %%D in (About Defs Content 1.6 1.7) do (
 copy /Y "%SRC%\LoadFolders.xml" "%STAGE%\LoadFolders.xml" >nul
 if errorlevel 1 goto :fail
 
-call :validateStage
-if errorlevel 1 goto :fail
 powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0Scripts\Test-LegionSync.ps1"
 if errorlevel 1 goto :fail
 
@@ -115,26 +113,6 @@ echo.
 echo [DMSL] Sync failed.
 if "%~1"=="" pause
 exit /b 1
-
-:validateStage
-powershell.exe -NoProfile -NonInteractive -Command ^
-    "$ErrorActionPreference = 'Stop';" ^
-    "foreach ($file in 'About/About.xml', '1.6/Assemblies/DMS_Legion.dll', '1.7/Assemblies/DMS_Legion.dll', '1.6/CombatExtended/Assemblies/DMS_Legion_CE.dll') {" ^
-    "    $path = Join-Path $env:STAGE $file;" ^
-    "    if (![IO.File]::Exists($path) -or (Get-Item -LiteralPath $path).Length -eq 0) { throw ('Missing or empty staged file: ' + $file) }" ^
-    "};" ^
-    "$manifest = [xml][IO.File]::ReadAllText((Join-Path $env:STAGE 'LoadFolders.xml'));" ^
-    "$required = @('Defs/Defs', 'Defs/Languages', 'Defs/Patches', '1.6/Defs', '1.7/Defs', '1.7/Languages', '1.7/Patches');" ^
-    "foreach ($version in 'v1.6', 'v1.7') {" ^
-    "    $entries = $manifest.SelectNodes('/loadFolders/' + $version + '/li');" ^
-    "    if ($entries.Count -eq 0) { throw ('Missing staged load folders for ' + $version) };" ^
-    "    foreach ($entry in $entries) { $required += $entry.InnerText.Trim() }" ^
-    "};" ^
-    "foreach ($folder in ($required | Select-Object -Unique)) {" ^
-    "    $path = Join-Path $env:STAGE $folder;" ^
-    "    if (!(Test-Path -LiteralPath $path -PathType Container) -or !(Get-ChildItem -LiteralPath $path -File -Recurse | Select-Object -First 1)) { throw ('Missing or empty staged mod folder: ' + $folder) }" ^
-    "}"
-exit /b %ERRORLEVEL%
 
 :cleanup
 if not defined STAGE exit /b 0

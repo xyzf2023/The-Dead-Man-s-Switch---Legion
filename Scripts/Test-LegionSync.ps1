@@ -54,3 +54,38 @@ public static class LegionSyncDirectory
 if ([LegionSyncDirectory]::AreSame($env:SRC, $env:DST)) {
     throw 'Source and target are the same physical directory.'
 }
+
+foreach ($file in 'About/About.xml', '1.6/Assemblies/DMS_Legion.dll', '1.7/Assemblies/DMS_Legion.dll', '1.6/CombatExtended/Assemblies/DMS_Legion_CE.dll') {
+    $path = Join-Path $env:STAGE $file
+    if (![IO.File]::Exists($path) -or (Get-Item -LiteralPath $path).Length -eq 0) {
+        throw "Missing or empty staged file: $file"
+    }
+}
+
+$manifest = [xml][IO.File]::ReadAllText((Join-Path $env:STAGE 'LoadFolders.xml'))
+$required = @('Defs/Defs', 'Defs/Languages', 'Defs/Patches', '1.6/Defs', '1.7/Defs', '1.7/Languages', '1.7/Patches')
+foreach ($version in 'v1.6', 'v1.7') {
+    $entries = $manifest.SelectNodes("/loadFolders/$version/li")
+    if ($entries.Count -eq 0) { throw "Missing staged load folders for $version" }
+    foreach ($entry in $entries) { $required += $entry.InnerText.Trim() }
+}
+foreach ($folder in ($required | Select-Object -Unique)) {
+    $path = Join-Path $env:STAGE $folder
+    if (!(Test-Path -LiteralPath $path -PathType Container) -or !(Get-ChildItem -LiteralPath $path -File -Recurse | Select-Object -First 1)) {
+        throw "Missing or empty staged mod folder: $folder"
+    }
+}
+
+# These payloads sit under load folders that also contain unrelated files.
+$payloads = @{ 'Content/Textures' = '.png'; '1.6/CombatExtended/Patches' = '.xml' }
+foreach ($folder in $payloads.Keys) {
+    $path = Join-Path $env:STAGE $folder
+    $extension = $payloads[$folder]
+    if (Test-Path -LiteralPath $path -PathType Container) {
+        $content = Get-ChildItem -LiteralPath $path -Filter "*$extension" -File -Recurse |
+            Where-Object { $_.Length -gt 0 -and $_.Extension -eq $extension } |
+            Select-Object -First 1
+        if ($content) { continue }
+    }
+    throw "Missing non-empty $extension file in staged mod folder: $folder"
+}
