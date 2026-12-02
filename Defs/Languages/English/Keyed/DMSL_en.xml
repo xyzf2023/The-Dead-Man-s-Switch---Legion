@@ -81,6 +81,7 @@
   
   <!-- Weapon mode -->
   <DMSL_WeaponMode_Label>Mode: {0}</DMSL_WeaponMode_Label>
+  <DMSL_WeaponMode_ShotInProgress>You can switch modes after the current attack finishes.</DMSL_WeaponMode_ShotInProgress>
   
   <!-- Timed shield -->
   <DMSL_ShieldTimer_Label>Shield Charge</DMSL_ShieldTimer_Label>

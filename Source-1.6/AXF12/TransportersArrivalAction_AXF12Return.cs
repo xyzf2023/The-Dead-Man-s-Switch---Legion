@@ -77,7 +77,7 @@ namespace DMS_Legion.AXF12
                 ? originRotation.Value : shuttle.def.defaultPlacingRot;
             if (!AXF12LandingUtility.TryFindLandingCell(map, originCell, shuttle.def, out IntVec3 landingCell, landingRotation))
             {
-                failureReason = $"地图 {map.uniqueID} 没有满足机身及交互格要求的安全落点。";
+                failureReason = $"地图 {map.uniqueID} 没有同时满足机身、交互格和入场占地要求的安全落点。";
                 return false;
             }
 

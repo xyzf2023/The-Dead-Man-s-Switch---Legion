@@ -82,6 +82,7 @@
   
   <!-- 武器模式切换相关翻译 -->
   <DMSL_WeaponMode_Label>模式：{0}</DMSL_WeaponMode_Label>
+  <DMSL_WeaponMode_ShotInProgress>本轮射击结束后可切换模式。</DMSL_WeaponMode_ShotInProgress>
   
   <!-- 定时护盾相关翻译 -->
   <DMSL_ShieldTimer_Label>护盾充能</DMSL_ShieldTimer_Label>

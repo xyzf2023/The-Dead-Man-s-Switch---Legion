@@ -47,9 +47,7 @@ namespace DMS_Legion
                 return false;
             Map? map = pawn.Map;
             if (DMSL_ModSettings.settings?.enableDrillingBargeDeepDrill != true
-                || map == null || !CanDrillAt(c, map) || c.IsForbidden(pawn))
-                return false;
-            if (!c.InAllowedArea(pawn))
+                || map == null || !IsValidStationForPawn(c, map, pawn))
                 return false;
             if (!HasDrillWorkAt(c, map, pawn))
                 return false;
@@ -61,9 +59,20 @@ namespace DMS_Legion
         internal static bool HasDrillWork(Map map) => DeepResourceGridTrackerComponent.HasAnyDeepResource(map)
             || map.GetComponent<DeepResourceGridTrackerComponent>().HasPendingPortions;
 
-        internal static bool HasDrillWorkAt(IntVec3 center, Map map, Pawn? pawn = null) =>
-            map.GetComponent<DeepResourceGridTrackerComponent>()?.HasPendingNear(center) == true
-            || CellHasValuableDeepResource(center, map, pawn);
+        internal static bool HasDrillWorkAt(IntVec3 center, Map map, Pawn pawn)
+        {
+            var tracker = map.GetComponent<DeepResourceGridTrackerComponent>();
+            return tracker?.HasReadyPortionNear(center, pawn) == true
+                || TryGetDeepResource(center, map, out _, out _, out _, applyExclusions: true, pendingTracker: tracker);
+        }
+
+        private static bool IsValidStationForPawn(IntVec3 center, Map map, Pawn pawn) =>
+            CanDrillAt(center, map) && !center.IsForbidden(pawn) && center.InAllowedArea(pawn);
+
+        internal static bool CanUseDeliveryCenter(IntVec3 center, Map map, Pawn pawn) =>
+            IsValidStationForPawn(center, map, pawn)
+            && pawn.CanReserve(center, 1, -1, null, false)
+            && pawn.CanReach(center, PathEndMode.OnCell, Danger.Deadly);
 
         public override Job JobOnCell(Pawn pawn, IntVec3 cell, bool forced = false)
         {
@@ -97,7 +106,11 @@ namespace DMS_Legion
         /// 保留原有排除语义：第一个深矿被排除时，本次查询失败，不继续选择后面的矿物。
         /// </summary>
         public static bool TryGetDeepResource(IntVec3 center, Map map, out ThingDef resourceDef,
-            out int countPresent, out IntVec3 resourceCell, bool applyExclusions = true)
+            out int countPresent, out IntVec3 resourceCell, bool applyExclusions = true) =>
+            TryGetDeepResource(center, map, out resourceDef, out countPresent, out resourceCell, applyExclusions, null);
+
+        internal static bool TryGetDeepResource(IntVec3 center, Map map, out ThingDef resourceDef,
+            out int countPresent, out IntVec3 resourceCell, bool applyExclusions, DeepResourceGridTrackerComponent? pendingTracker)
         {
             resourceDef = null!;
             countPresent = 0;
@@ -118,6 +131,9 @@ namespace DMS_Legion
                     continue;
                 if (applyExclusions && CompDrillingBargeDeepResourceOverlay.IsExcludedDeepResource(def))
                     return false;
+                // 现有批次交完之前，不再为同一矿格开新批次。
+                if (pendingTracker?.HasPendingPortionAt(c) == true)
+                    continue;
 
                 resourceDef = def;
                 countPresent = count;

@@ -116,17 +116,23 @@ namespace DMSL
                 tutorTag = "ReformCaravan",
                 action = () =>
                 {
-                    if (ModsConfig.OdysseyActive &&
-                        mapParent.Map.listerThings.ThingsInGroup(ThingRequestGroup.PassengerShuttle).Any())
-                    {
-                        Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(
-                            "ConfirmLoseShuttle".Translate(),
-                            () => Find.WindowStack.Add(new Dialog_FormCaravan(mapParent.Map, true)),
-                            false, null, WindowLayer.Dialog));
-                        return;
-                    }
+                    void Form() => Find.WindowStack.Add(new Dialog_FormCaravan(mapParent.Map, reform: true));
 
-                    Find.WindowStack.Add(new Dialog_FormCaravan(mapParent.Map, true));
+                    // 原版优先提示会遗留逆重飞船，其次提示客运穿梭机。
+                    if (ModsConfig.OdysseyActive &&
+                        mapParent.Map.listerThings.ThingsOfDef(ThingDefOf.GravEngine).Any())
+                    {
+                        Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation("ConfirmLoseGravship".Translate(), Form));
+                    }
+                    else if (ModsConfig.OdysseyActive &&
+                             mapParent.Map.listerThings.ThingsInGroup(ThingRequestGroup.PassengerShuttle).Any())
+                    {
+                        Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation("ConfirmLoseShuttle".Translate(), Form));
+                    }
+                    else
+                    {
+                        Form();
+                    }
                 }
             };
 

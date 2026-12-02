@@ -1,7 +1,8 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
+set "ERRORLEVEL="
 
-REM Sync only loadable mod files to RimWorld Mods. Place this file in the mod root.
+REM Sync loadable mod files from this checkout to RimWorld Mods.
 REM Usage: double-click to sync, or pass --preview to list changes only.
 
 set "PREVIEW="
@@ -47,37 +48,15 @@ if not exist "%SRC%\LoadFolders.xml" (
     echo [ERROR] LoadFolders.xml is missing.
     goto :fail
 )
-for %%D in (About Defs Defs\Defs Defs\Languages Defs\Patches Defs\Odyssey Defs\Royalty 1.6 Content 1.6\AncientCorps 1.6\Motorized 1.6\CombatExtended 1.7) do (
-    if not exist "%SRC%\%%D\" (
-        echo [ERROR] Required mod folder is missing: %%D
-        goto :fail
-    )
-)
-if not exist "%SRC%\1.6\Assemblies\DMS_Legion.dll" (
-    echo [ERROR] Main assembly is missing. Build it before syncing.
-    goto :fail
-)
-if not exist "%SRC%\1.7\Assemblies\DMS_Legion.dll" (
-    echo [ERROR] 1.7 main assembly is missing. Build it before syncing.
-    goto :fail
-)
-if not exist "%SRC%\1.6\CombatExtended\Assemblies\DMS_Legion_CE.dll" (
-    echo [ERROR] CE assembly is missing. Build it before syncing.
-    goto :fail
-)
 if not exist "%DST_ROOT%\" (
     echo [ERROR] RimWorld Mods folder does not exist: %DST_ROOT%
     goto :fail
 )
 
-set "STAGE=%TEMP%\DMSL-release-%RANDOM%-%RANDOM%"
-if exist "%STAGE%\" (
-    echo [ERROR] Temporary staging folder already exists: %STAGE%
-    set "STAGE="
-    goto :fail
-)
-mkdir "%STAGE%"
+set "STAGE_CANDIDATE=%TEMP%\DMSL-release-%RANDOM%-%RANDOM%"
+mkdir "%STAGE_CANDIDATE%"
 if errorlevel 1 goto :fail
+set "STAGE=%STAGE_CANDIDATE%"
 
 echo [1/4] Staging allowlisted mod files...
 for %%D in (About Defs Content 1.6 1.7) do (
@@ -85,6 +64,10 @@ for %%D in (About Defs Content 1.6 1.7) do (
     if errorlevel 8 goto :fail
 )
 copy /Y "%SRC%\LoadFolders.xml" "%STAGE%\LoadFolders.xml" >nul
+if errorlevel 1 goto :fail
+
+set "DMSL_SYNC_SCRIPT=%~f0"
+powershell.exe -NoProfile -NonInteractive -Command "$parts=[IO.File]::ReadAllText($env:DMSL_SYNC_SCRIPT) -csplit '(?m)^:validateRelease\r?$',2; if ([string]::IsNullOrWhiteSpace($parts[1])) { throw 'Release validation is missing.' }; & ([scriptblock]::Create($parts[1]))"
 if errorlevel 1 goto :fail
 
 echo.
@@ -141,3 +124,126 @@ if exist "%STAGE%\" (
     exit /b 1
 )
 exit /b 0
+
+:validateRelease
+# 用目录句柄识别实际位置，源或目标都可能通过目录联接或盘符别名访问。
+$ErrorActionPreference = 'Stop'
+Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Text;
+using Microsoft.Win32.SafeHandles;
+
+public static class LegionSyncDirectory
+{
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FileIdInfo
+    {
+        public ulong VolumeSerialNumber;
+        public Guid FileId;
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern SafeFileHandle CreateFile(string path, uint access, System.IO.FileShare share,
+        IntPtr security, System.IO.FileMode mode, uint flags, IntPtr template);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetFileInformationByHandleEx(SafeFileHandle handle, int infoClass,
+        out FileIdInfo info, uint size);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern uint GetFinalPathNameByHandle(SafeFileHandle handle, StringBuilder path, uint size, uint flags);
+
+    private static SafeFileHandle OpenDirectory(string path, bool allowMissing)
+    {
+        const uint backupSemantics = 0x02000000; // 打开目录句柄需要此标志。
+        var handle = CreateFile(path, 0, System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete,
+            IntPtr.Zero, System.IO.FileMode.Open, backupSemantics, IntPtr.Zero);
+        if (!handle.IsInvalid) return handle;
+
+        int error = Marshal.GetLastWin32Error();
+        handle.Dispose();
+        if (allowMissing && (error == 2 || error == 3)) return null; // 首次安装时目标可以不存在。
+        throw new Win32Exception(error, "Cannot open directory: " + path);
+    }
+
+    private static FileIdInfo ReadId(SafeFileHandle handle)
+    {
+        const int fileIdInfoClass = 18;
+        FileIdInfo id;
+        if (!GetFileInformationByHandleEx(handle, fileIdInfoClass, out id, (uint)Marshal.SizeOf(typeof(FileIdInfo))))
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+        return id;
+    }
+
+    private static string FinalPath(SafeFileHandle handle)
+    {
+        const uint volumeNameNt = 2; // 按实际卷识别目录，避开盘符别名。
+        var path = new StringBuilder(260);
+        uint length = GetFinalPathNameByHandle(handle, path, (uint)path.Capacity, volumeNameNt);
+        if (length >= path.Capacity)
+        {
+            path.EnsureCapacity(checked((int)length)); // 所需长度包含字符串结束符。
+            length = GetFinalPathNameByHandle(handle, path, (uint)path.Capacity, volumeNameNt);
+        }
+        if (length == 0) throw new Win32Exception(Marshal.GetLastWin32Error());
+        if (length >= path.Capacity) throw new InvalidOperationException("Directory path changed during validation.");
+        return path.ToString();
+    }
+
+    public static void CheckMirrorTarget(string source, string target)
+    {
+        using (var src = OpenDirectory(source, false))
+        using (var dst = OpenDirectory(target, true))
+        {
+            if (dst == null) return;
+            if (ReadId(src).Equals(ReadId(dst)))
+                throw new InvalidOperationException("Source and target are the same physical directory.");
+            string targetPrefix = FinalPath(dst).TrimEnd('\\') + "\\";
+            if (FinalPath(src).StartsWith(targetPrefix, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Mirror target contains the source directory.");
+        }
+    }
+}
+'@
+
+[LegionSyncDirectory]::CheckMirrorTarget($env:SRC, $env:DST)
+if (Test-Path -LiteralPath (Join-Path $env:DST '.git')) {
+    throw "Mirror target is a Git working tree: $env:DST"
+}
+
+foreach ($file in 'About/About.xml', '1.6/Assemblies/DMS_Legion.dll', '1.7/Assemblies/DMS_Legion.dll', '1.6/CombatExtended/Assemblies/DMS_Legion_CE.dll') {
+    $path = Join-Path $env:STAGE $file
+    if (![IO.File]::Exists($path) -or (Get-Item -LiteralPath $path).Length -eq 0) {
+        throw "Missing or empty staged file: $file"
+    }
+}
+
+$manifest = [xml][IO.File]::ReadAllText((Join-Path $env:STAGE 'LoadFolders.xml'))
+$required = @('Defs/Defs', 'Defs/Languages', 'Defs/Patches', '1.6/Defs', '1.7/Defs', '1.7/Languages', '1.7/Patches')
+foreach ($version in 'v1.6', 'v1.7') {
+    $entries = $manifest.SelectNodes("/loadFolders/$version/li")
+    if ($entries.Count -eq 0) { throw "Missing staged load folders for $version" }
+    foreach ($entry in $entries) { $required += $entry.InnerText.Trim() }
+}
+foreach ($folder in ($required | Select-Object -Unique)) {
+    $path = Join-Path $env:STAGE $folder
+    if (!(Test-Path -LiteralPath $path -PathType Container) -or !(Get-ChildItem -LiteralPath $path -File -Recurse | Select-Object -First 1)) {
+        throw "Missing or empty staged mod folder: $folder"
+    }
+}
+
+# 这些加载目录还含有其他资源，须按文件类型验证贴图和补丁。
+$payloads = @{ 'Content/Textures' = '.png'; '1.6/CombatExtended/Patches' = '.xml' }
+foreach ($folder in $payloads.Keys) {
+    $path = Join-Path $env:STAGE $folder
+    $extension = $payloads[$folder]
+    if (Test-Path -LiteralPath $path -PathType Container) {
+        $content = Get-ChildItem -LiteralPath $path -Filter "*$extension" -File -Recurse |
+            Where-Object { $_.Length -gt 0 -and $_.Extension -eq $extension } |
+            Select-Object -First 1
+        if ($content) { continue }
+    }
+    throw "Missing non-empty $extension file in staged mod folder: $folder"
+}

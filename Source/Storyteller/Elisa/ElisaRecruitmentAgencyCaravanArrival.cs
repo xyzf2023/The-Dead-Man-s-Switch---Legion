@@ -21,32 +21,6 @@ namespace DMS_Legion
             Requests.Add(parms, source);
         }
 
-        [HarmonyPatch(typeof(IncidentWorker), nameof(IncidentWorker.CanFireNow))]
-        private static class EligibilityPatch
-        {
-            private static void Prefix(IncidentWorker __instance, IncidentParms parms, ref int ___lastCheckCanRunTick,
-                bool ___lastCanRunResult, out (int tick, bool result)? __state)
-            {
-                __state = null;
-                if (__instance.def != IncidentDefOf.TraderCaravanArrival || !Requests.TryGetValue(parms, out _))
-                    return;
-
-                // 原版商队的资格缓存只按游戏刻区分。逐个检查本次招募代理的目标地图后恢复共享缓存。
-                __state = (___lastCheckCanRunTick, ___lastCanRunResult);
-                ___lastCheckCanRunTick = int.MinValue;
-            }
-
-            private static void Finalizer(ref int ___lastCheckCanRunTick, ref bool ___lastCanRunResult,
-                (int tick, bool result)? __state)
-            {
-                if (__state is not { } cache)
-                    return;
-
-                ___lastCheckCanRunTick = cache.tick;
-                ___lastCanRunResult = cache.result;
-            }
-        }
-
         [HarmonyPatch(typeof(IncidentWorker_TraderCaravanArrival), "TryExecuteWorker")]
         private static class ArrivalPatch
         {
@@ -64,8 +38,8 @@ namespace DMS_Legion
         private bool TryArrive(IncidentParms parms, float intervalDays)
         {
             var comp = Current.Game?.GetComponent<DMSL_GameComponent_ElisaRecruitmentAgencyCaravan>();
-            if (comp == null || !comp.ShouldRunNow(intervalDays) ||
-                parms.target is not Map map || !map.IsPlayerHome || map.mapPawns.FreeColonistsSpawnedCount == 0 ||
+            if (comp == null || parms.target is not Map map || !comp.ShouldAttemptNow(map, intervalDays) ||
+                !map.IsPlayerHome || map.mapPawns.FreeColonistsSpawnedCount == 0 ||
                 !TryResolveParms(parms) || parms.faction is not Faction faction || faction.HostileTo(Faction.OfPlayer))
                 return false;
 
@@ -123,7 +97,10 @@ namespace DMS_Legion
             finally
             {
                 if (!grouped)
+                {
+                    map.GetComponent<DMSL_MapComponent_ElisaRecruitmentAgencyCaravan>().RecordFailure();
                     WithdrawPawns(map, lord, pawns);
+                }
             }
 
             try
@@ -162,15 +139,52 @@ namespace DMS_Legion
             }
             finally
             {
-                // 生成器可能从世界池复用角色，失败时只撤回本次名单并按原版世界角色规则保留。
+                // 原版生成器会把复用角色移出世界池。撤回时交还原版，由世界池决定保留和回收。
+                var worldPawns = Find.WorldPawns;
                 foreach (Pawn pawn in pawns)
                 {
                     if (pawn.Spawned && pawn.Map == map)
                         pawn.DeSpawn();
-                    if (!pawn.Spawned && !pawn.Destroyed && pawn.holdingOwner == null && !Find.WorldPawns.Contains(pawn))
-                        Find.WorldPawns.PassToWorld(pawn);
+                    if (!pawn.Spawned && !pawn.Destroyed && pawn.holdingOwner == null && !worldPawns.Contains(pawn))
+                        worldPawns.PassToWorld(pawn);
                 }
             }
+        }
+    }
+
+    /// <summary>让艾丽萨的指定请求按实际目标检查资格，再恢复原版事件缓存。</summary>
+    [HarmonyPatch(typeof(IncidentWorker), nameof(IncidentWorker.CanFireNow))]
+    internal static class ElisaIncidentEligibility
+    {
+        private static readonly ConditionalWeakTable<IncidentParms, object> Requests = new();
+        private static readonly object RequestMarker = new();
+
+        internal static bool CanFireNow(IncidentWorker worker, IncidentParms parms)
+        {
+            // 筛选和叙事者派发使用同一个参数实例，第二次检查也需要隔离。
+            Requests.GetValue(parms, static _ => RequestMarker);
+            return worker.CanFireNow(parms);
+        }
+
+        private static void Prefix(IncidentParms parms, ref int ___lastCheckCanRunTick,
+            bool ___lastCanRunResult, out (int tick, bool result)? __state)
+        {
+            __state = null;
+            if (!Requests.TryGetValue(parms, out _))
+                return;
+
+            __state = (___lastCheckCanRunTick, ___lastCanRunResult);
+            ___lastCheckCanRunTick = int.MinValue;
+        }
+
+        private static void Finalizer(ref int ___lastCheckCanRunTick, ref bool ___lastCanRunResult,
+            (int tick, bool result)? __state)
+        {
+            if (__state is not { } cache)
+                return;
+
+            ___lastCheckCanRunTick = cache.tick;
+            ___lastCanRunResult = cache.result;
         }
     }
 }

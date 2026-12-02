@@ -15,6 +15,21 @@ namespace DMS_Legion
 
         private IntVec3 CenterCell => job.targetA.Cell;
 
+        public override void ExposeData()
+        {
+            base.ExposeData();
+            Scribe_Values.Look(ref _workDone, "workDone", 0f);
+            Scribe_Values.Look(ref _portionYieldPct, "portionYieldPct", 0f);
+            if (Scribe.mode == LoadSaveMode.PostLoadInit
+                && (float.IsNaN(_workDone) || _workDone < 0f || _workDone >= WorkPerPortion
+                    || float.IsNaN(_portionYieldPct) || _portionYieldPct < 0f || float.IsPositiveInfinity(_portionYieldPct)))
+            {
+                // 旧档缺失字段默认从零开始；损坏的成对进度不可参与下一轮产出。
+                _workDone = 0f;
+                _portionYieldPct = 0f;
+            }
+        }
+
         public override bool TryMakePreToilReservations(bool errorOnFailed)
         {
             if (!pawn.CanReserve(CenterCell, 1, -1, null, false))
@@ -39,11 +54,12 @@ namespace DMS_Legion
             {
                 Pawn actor = work.actor;
                 tracker ??= DeepResourceGridTrackerComponent.GetOrCreate(Map)!;
-                // 先续交已完成钻探的批次。等待空位期间不再钻探、累计经验或重算产率。
+                // 优先续交可尝试的批次，暂时放不下的批次可换站续交。
                 if (tracker.TryDeliverPending(CenterCell, actor))
                     return;
                 if (!WorkGiver_DrillingBargeDeepDrill.TryGetDeepResource(CenterCell, Map,
-                    out ThingDef resource, out int available, out IntVec3 oreCell))
+                    out ThingDef resource, out int available, out IntVec3 oreCell,
+                    applyExclusions: true, pendingTracker: tracker))
                 {
                     ReadyForNextToil();
                     return;

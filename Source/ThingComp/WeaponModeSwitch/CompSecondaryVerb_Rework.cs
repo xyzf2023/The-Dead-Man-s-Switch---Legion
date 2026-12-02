@@ -84,7 +84,7 @@ namespace DMS_Legion
                 };
                 if (verb != null && ShotInProgress(verb))
                 {
-                    command.Disable("本轮射击结束后可切换模式。");
+                    command.Disable("DMSL_WeaponMode_ShotInProgress".Translate());
                 }
                 yield return command;
             }

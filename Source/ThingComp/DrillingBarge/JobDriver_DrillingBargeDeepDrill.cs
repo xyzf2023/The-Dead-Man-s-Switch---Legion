@@ -54,11 +54,12 @@ namespace DMS_Legion
             {
                 Pawn actor = work.actor;
                 tracker ??= DeepResourceGridTrackerComponent.GetOrCreate(Map)!;
-                // 先续交已完成钻探的批次。等待空位期间不再钻探、累计经验或重算产率。
+                // 优先续交可尝试的批次，暂时放不下的批次可换站续交。
                 if (tracker.TryDeliverPending(CenterCell, actor))
                     return;
                 if (!WorkGiver_DrillingBargeDeepDrill.TryGetDeepResource(CenterCell, Map,
-                    out ThingDef resource, out int available, out IntVec3 oreCell))
+                    out ThingDef resource, out int available, out IntVec3 oreCell,
+                    applyExclusions: true, pendingTracker: tracker))
                 {
                     ReadyForNextToil();
                     return;
