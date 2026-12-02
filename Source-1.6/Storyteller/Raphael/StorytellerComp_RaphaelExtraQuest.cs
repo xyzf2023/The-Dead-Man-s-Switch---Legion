@@ -134,7 +134,8 @@ namespace DMS_Legion
         [ThreadStatic] internal static RaphaelQuestMapAttempt? SiteSelection;
 
         private readonly Map map;
-        private bool mapRejectedOnGeneration;
+        private bool requiredLocationRejected;
+        private int requiredSiteNodeDepth;
         private bool triedWorldSiteOnGeneration;
         private bool foundWorldSiteOnGeneration;
 
@@ -150,7 +151,7 @@ namespace DMS_Legion
             try
             {
                 Quest? quest = QuestGen.Generate(def, slate);
-                return mapRejectedOnGeneration || (triedWorldSiteOnGeneration && !foundWorldSiteOnGeneration)
+                return requiredLocationRejected || (triedWorldSiteOnGeneration && !foundWorldSiteOnGeneration)
                     ? null : quest;
             }
             finally
@@ -172,7 +173,7 @@ namespace DMS_Legion
             __result = attempt.CanSelectOrigin(__instance, slate);
             map = __result ? attempt.map : null;
             if (!__result && ReferenceEquals(slate, QuestGen.slate))
-                attempt.mapRejectedOnGeneration = true;
+                attempt.requiredLocationRejected = true;
 
             return false;
         }
@@ -212,6 +213,53 @@ namespace DMS_Legion
                 && (!allowCaravans || !Find.WorldObjects.Caravans.Any(caravan => caravan.IsPlayerControlled));
         }
 
+        private static RaphaelQuestMapAttempt? ActiveGeneration()
+        {
+            var attempt = SiteSelection;
+            return attempt != null && QuestGen.Working
+                && ReferenceEquals(QuestGen.slate.Get<RaphaelQuestMapAttempt>(SlateKey, isAbsoluteName: true), attempt)
+                ? attempt : null;
+        }
+
+        [HarmonyPatch(typeof(QuestNode_GetSiteTile), "RunInt")]
+        private static class RequiredSiteSelection
+        {
+            private static void Prefix(QuestNode_GetSiteTile __instance,
+                out (RaphaelQuestMapAttempt? Attempt, string? StoreAs) __state)
+            {
+                var attempt = ActiveGeneration();
+                __state = (attempt, null);
+                if (attempt == null)
+                    return;
+
+                attempt.requiredSiteNodeDepth++;
+                __state.StoreAs = __instance.storeAs.GetValue(QuestGen.slate);
+            }
+
+            private static void Finalizer((RaphaelQuestMapAttempt? Attempt, string? StoreAs) __state, Exception? __exception)
+            {
+                var attempt = __state.Attempt;
+                if (attempt == null)
+                    return;
+
+                attempt.requiredSiteNodeDepth--;
+                // 在子脚本退出前检查原版实际留在当前 Slate 里的地点。
+                if (__exception != null || !HasSiteTile(QuestGen.slate.Get<object>(__state.StoreAs)))
+                    attempt.requiredLocationRejected = true;
+            }
+
+            private static bool HasSiteTile(object? value)
+            {
+                return value switch
+                {
+                    PlanetTile tile => tile.Valid,
+                    int tileId => tileId >= 0,
+                    string text => PlanetTile.TryParse(text, out _),
+                    _ => false
+                };
+            }
+        }
+
         [HarmonyPatch]
         private static class WorldSiteSelection
         {
@@ -247,14 +295,13 @@ namespace DMS_Legion
 
             private static void Postfix(bool __result, RaphaelQuestMapAttempt? __state)
             {
-                if (__state == null
-                    || !QuestGen.slate.TryGet<RaphaelQuestMapAttempt>(SlateKey, out var attempt, isAbsoluteName: true)
-                    || !ReferenceEquals(__state, attempt))
+                if (__state == null || __state.requiredSiteNodeDepth != 0
+                    || !ReferenceEquals(__state, ActiveGeneration()))
                 {
                     return;
                 }
 
-                // 有些任务会在地标选址失败后重试。只有所有尝试都失败，才放弃生成结果。
+                // 直接选址的任务可能在地标选址失败后重试。只有这些尝试都失败，才放弃生成结果。
                 __state.triedWorldSiteOnGeneration = true;
                 __state.foundWorldSiteOnGeneration |= __result;
             }
