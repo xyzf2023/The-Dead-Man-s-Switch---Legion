@@ -60,7 +60,7 @@ namespace DMS_Legion
             parms.traderKind = traderKind;
 
             ElisaRecruitmentAgencyCaravanArrival.Register(parms, this);
-            if (!incidentDef.Worker.CanFireNow(parms))
+            if (!ElisaIncidentEligibility.CanFireNow(incidentDef.Worker, parms))
                 yield break;
 
             yield return new FiringIncident(incidentDef, this, parms);

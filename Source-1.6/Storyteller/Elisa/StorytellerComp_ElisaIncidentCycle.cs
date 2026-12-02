@@ -93,7 +93,7 @@ namespace DMS_Legion
                 IncidentParms parms = RimWorld.StorytellerUtility.DefaultParmsNow(incDef.category, target);
                 parms.target = target;
 
-                if (incDef.Worker.CanFireNow(parms))
+                if (ElisaIncidentEligibility.CanFireNow(incDef.Worker, parms))
                     fireable.Add((incDef, parms));
             }
 
@@ -174,7 +174,7 @@ namespace DMS_Legion
                 IncidentParms parms = StorytellerUtility.DefaultParmsNow(incDef.category, target);
                 parms.target = target;
 
-                if (incDef.Worker.CanFireNow(parms))
+                if (ElisaIncidentEligibility.CanFireNow(incDef.Worker, parms))
                     fireable.Add((incDef, parms));
             }
 
