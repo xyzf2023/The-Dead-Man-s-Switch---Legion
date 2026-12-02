@@ -47,10 +47,18 @@ namespace DMS_Legion
         /// </summary>
         public void Schedule(string supportTypeDefName, List<IntVec3> points)
         {
-            if (string.IsNullOrWhiteSpace(supportTypeDefName) || points == null || points.Count == 0)
+            if (!TrySchedule(supportTypeDefName, points, out var reason))
+                Log.Warning($"[DMS_Legion] 支援排队失败：{reason}");
+        }
+
+        public bool TrySchedule(string supportTypeDefName, List<IntVec3> points, out string reason)
+        {
+            var type = DefDatabase<AerialSupportTypeDef>.GetNamedSilentFail(supportTypeDefName);
+            if (!AerialSupportCoordinator.ValidateRequest(points, map, type, out reason)) return false;
+            if (AerialSupportCoordinator.Instance == null)
             {
-                Log.Warning("[DMS_Legion] CommsSupportPendingComponent.Schedule 参数无效");
-                return;
+                reason = "DMSL_AerialSupport_Unavailable";
+                return false;
             }
 
             int remainingTicks = Rand.Range(120, 481);///支援时间区间
@@ -63,6 +71,7 @@ namespace DMS_Legion
 
             int seconds = Mathf.CeilToInt(remainingTicks / 60f);
             Messages.Message("DMSL_Comms_SupportEtaMessage".Translate(seconds), MessageTypeDefOf.NeutralEvent);
+            return true;
         }
 
         /// <summary>
@@ -70,9 +79,11 @@ namespace DMS_Legion
         /// </summary>
         public void ScheduleNukeStrike(string supportTypeDefName, List<IntVec3> points)
         {
-            if (string.IsNullOrWhiteSpace(supportTypeDefName) || points == null || points.Count == 0)
+            var type = DefDatabase<AerialSupportTypeDef>.GetNamedSilentFail(supportTypeDefName);
+            if (!AerialSupportCoordinator.ValidateRequest(points, map, type, out var reason) ||
+                AerialSupportCoordinator.Instance == null)
             {
-                Log.Warning("[DMS_Legion] CommsSupportPendingComponent.ScheduleNukeStrike 参数无效");
+                Log.Warning($"[DMS_Legion] 核支援排队失败：{reason}");
                 return;
             }
 
@@ -121,6 +132,13 @@ namespace DMS_Legion
                     continue;
                 }
 
+                // 暂时缺少协调器时保留请求，避免先移除再静默丢单。
+                if (AerialSupportCoordinator.Instance == null)
+                {
+                    entry.remainingTicks = 60;
+                    pendingSupports[i] = entry;
+                    continue;
+                }
                 pendingSupports.RemoveAt(i);
                 ExecuteSupport(entry);
             }
@@ -152,7 +170,8 @@ namespace DMS_Legion
                 return;
             }
 
-            AerialSupportCoordinator.Instance?.RequestSupportAt(entry.points, map, supportType);
+            if (!AerialSupportCoordinator.Instance!.TryQueueSupport(entry.points, map, supportType, out _, out var reason))
+                Log.Warning($"[DMS_Legion] 待执行支援失效：{reason}");
         }
 
         public override void ExposeData()

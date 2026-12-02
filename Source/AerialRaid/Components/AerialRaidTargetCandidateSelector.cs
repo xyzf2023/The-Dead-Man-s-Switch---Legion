@@ -31,6 +31,7 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
         }
 
         private const int BuildingsPerScanTick = 1;
+        private const int BuildingRescanIntervalTicks = 250;
         private const int HomeCenterRefreshIntervalTicks = 1250;
         private const int FallbackRandomRadius = 12;
         private const int FallbackRandomTryCount = 8;
@@ -44,9 +45,20 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
         private List<IntVec3> committedBuildingTargetCells = new List<IntVec3>();
         private int desiredTargetCount = 1;
 
+        // 兜底目标属于已提交结果：显示与最终执行必须复用同一组坐标。
+        private List<IntVec3> committedFallbackTargetCells = new List<IntVec3>();
+        private IntVec3 committedFallbackCenter = IntVec3.Invalid;
+        private readonly List<IntVec3> lastPublishedTargetCells = new List<IntVec3>();
+        private bool committedTargetsDirty;
+        // PostLoadInit 时地图建筑尚未重新生成，需等 FinalizeInit 后恢复引用。
+        private bool needsPostLoadTargetRebuild;
+
         private bool scanInProgress;
+        private bool rescanRequested;
+        private int lastCompletedScanTick = -1;
         private bool prePhaseActive;
         private int scanIndex;
+        private List<Building>? scanBuildings;
         private List<CommittedRaidTarget> scanBestBuildings = new List<CommittedRaidTarget>();
 
         private IntVec3 cachedHomeCenter = IntVec3.Invalid;
@@ -85,6 +97,13 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
                 return;
             }
 
+            bool isNewPhase = !prePhaseActive;
+            if (isNewPhase)
+            {
+                committedFallbackTargetCells.Clear();
+                committedFallbackCenter = IntVec3.Invalid;
+                committedTargetsDirty = true;
+            }
             SetDesiredTargetCount(executionCount);
             prePhaseActive = true;
 
@@ -96,7 +115,7 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
             }
 
             // 新一轮空袭启动时先维护 committed 结果，但不在该校验中触发启动扫描。
-            if (!EnsureCommittedTargetValid(startScanOnFallback: false))
+            if (!EnsureCommittedTargetValid())
             {
                 IntVec3 homeCenter = GetCachedHomeCenter(forceRefresh: true);
                 if (homeCenter.IsValid)
@@ -109,8 +128,11 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
                 }
             }
 
-            // 无 bait 时，始终启动一轮新的渐进扫描以刷新高价值建筑目标。
-            StartBuildingScan();
+            // 新轮次立即扫描；活动轮次中的数量变化由 SetDesiredTargetCount 处理。
+            if (isNewPhase)
+            {
+                StartBuildingScan();
+            }
         }
 
         public void ResumeForActivePrePhase()
@@ -121,11 +143,16 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
             }
 
             prePhaseActive = true;
-            EnsureCommittedTargetValid(startScanOnFallback: true);
+            EnsureCommittedTargetValid();
         }
 
         public void SetDesiredTargetCount(int count)
         {
+            bool countChanged = desiredTargetCount != (count > 0 ? count : 1);
+            if (countChanged)
+            {
+                committedTargetsDirty = true;
+            }
             desiredTargetCount = count > 0 ? count : 1;
             if (committedBuildingTargets.Count > desiredTargetCount)
             {
@@ -133,8 +160,9 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
                 SyncCommittedBuildingCells();
             }
 
-            if (prePhaseActive && !TryGetBaitTarget(out _))
+            if (countChanged && prePhaseActive && !TryGetBaitTarget(out _))
             {
+                ClearScanState();
                 StartBuildingScan();
             }
         }
@@ -152,7 +180,10 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
                 return;
             }
 
-            if (!EnsureCommittedTargetValid(startScanOnFallback: true))
+            EnsureCommittedTargetValid();
+            int currentTick = Find.TickManager.TicksGame;
+            if (!scanInProgress && (rescanRequested || lastCompletedScanTick < 0 ||
+                currentTick - lastCompletedScanTick >= BuildingRescanIntervalTicks))
             {
                 StartBuildingScan();
             }
@@ -161,6 +192,8 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
             {
                 AdvanceBuildingScan();
             }
+
+            PublishCommittedTargetsIfChanged();
         }
 
         public void NotifyBaitTargetChanged(IntVec3 cell)
@@ -172,6 +205,10 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
 
             CommitTarget(cell, AerialRaidTargetSource.Bait);
             ClearScanState();
+            if (prePhaseActive)
+            {
+                PublishCommittedTargetsIfChanged();
+            }
         }
 
         public void NotifyBaitTargetCleared()
@@ -186,12 +223,17 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
                 return;
             }
 
-            EnsureCommittedTargetValid(startScanOnFallback: prePhaseActive);
+            EnsureCommittedTargetValid();
+            if (prePhaseActive)
+            {
+                StartBuildingScan();
+                PublishCommittedTargetsIfChanged();
+            }
         }
 
         public void AdvanceBuildingScan()
         {
-            if (map == null || !scanInProgress)
+            if (map == null || !scanInProgress || scanBuildings == null)
             {
                 return;
             }
@@ -202,7 +244,7 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
                 return;
             }
 
-            List<Building> buildings = map.listerBuildings.allBuildingsColonist;
+            List<Building> buildings = scanBuildings;
             int processed = 0;
             while (processed < BuildingsPerScanTick && scanIndex < buildings.Count)
             {
@@ -243,7 +285,7 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
         public AerialRaidTargetSnapshot GetCommittedTargetSnapshot(int executionCount)
         {
             int count = executionCount > 0 ? executionCount : 1;
-            EnsureCommittedTargetValid(startScanOnFallback: false);
+            EnsureCommittedTargetValid();
             var cells = new List<IntVec3>(count);
             AerialRaidTargetSource source = currentTargetSource;
 
@@ -276,21 +318,47 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
             }
 
             IntVec3 homeCenter = GetCachedHomeCenter(forceRefresh: false);
+            if (!IsValidCell(committedFallbackCenter))
+            {
+                committedFallbackCenter = homeCenter;
+            }
+
+            // 保留仍有效且不与建筑目标重合的兜底点，缺少的槽位才重新随机。
+            int fallbackCount = count - cells.Count;
+            for (int i = committedFallbackTargetCells.Count - 1; i >= 0; i--)
+            {
+                IntVec3 fallback = committedFallbackTargetCells[i];
+                if (!IsValidCell(fallback) || ContainsCell(cells, fallback))
+                {
+                    committedFallbackTargetCells.RemoveAt(i);
+                }
+            }
+            if (committedFallbackTargetCells.Count > fallbackCount)
+            {
+                committedFallbackTargetCells.RemoveRange(fallbackCount, committedFallbackTargetCells.Count - fallbackCount);
+            }
+            cells.AddRange(committedFallbackTargetCells);
+            if (fallbackCount > 0 && committedFallbackTargetCells.Count > 0)
+            {
+                source = IsValidCell(committedFallbackCenter) ? AerialRaidTargetSource.HomeCenter : AerialRaidTargetSource.MapCenter;
+            }
             while (cells.Count < count)
             {
-                if (!TryAppendUniqueFallbackTarget(cells, homeCenter))
+                if (!TryAppendUniqueFallbackTarget(cells, committedFallbackCenter))
                 {
-                    IntVec3 fallback = IsValidCell(homeCenter) ? homeCenter : (map != null ? map.Center : IntVec3.Invalid);
+                    IntVec3 fallback = IsValidCell(committedFallbackCenter) ? committedFallbackCenter : (map != null ? map.Center : IntVec3.Invalid);
                     if (!fallback.IsValid)
                     {
                         break;
                     }
                     cells.Add(fallback);
-                    source = IsValidCell(homeCenter) ? AerialRaidTargetSource.HomeCenter : AerialRaidTargetSource.MapCenter;
+                    committedFallbackTargetCells.Add(fallback);
+                    source = IsValidCell(committedFallbackCenter) ? AerialRaidTargetSource.HomeCenter : AerialRaidTargetSource.MapCenter;
                 }
                 else
                 {
-                    source = IsValidCell(homeCenter) ? AerialRaidTargetSource.HomeCenter : AerialRaidTargetSource.MapCenter;
+                    committedFallbackTargetCells.Add(cells[cells.Count - 1]);
+                    source = IsValidCell(committedFallbackCenter) ? AerialRaidTargetSource.HomeCenter : AerialRaidTargetSource.MapCenter;
                 }
             }
 
@@ -327,12 +395,15 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
 
         private void StartBuildingScan()
         {
-            if (map == null || currentTargetSource == AerialRaidTargetSource.Bait || scanInProgress)
+            if (map == null || !prePhaseActive || currentTargetSource == AerialRaidTargetSource.Bait || scanInProgress)
             {
                 return;
             }
 
+            // 扫描期间实时列表可能因建筑消失或易主而重排，固定本轮待扫描引用。
+            scanBuildings = new List<Building>(map.listerBuildings.allBuildingsColonist);
             scanInProgress = true;
+            rescanRequested = false;
             scanIndex = 0;
             scanBestBuildings.Clear();
         }
@@ -340,10 +411,13 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
         private void FinishBuildingScan()
         {
             scanInProgress = false;
+            scanBuildings = null;
+            lastCompletedScanTick = Find.TickManager.TicksGame;
 
             if (scanBestBuildings.Count > 0)
             {
                 committedBuildingTargets = new List<CommittedRaidTarget>(scanBestBuildings);
+                committedTargetsDirty = true;
                 SortCommittedTargetsByValueDesc(committedBuildingTargets);
                 SyncCommittedBuildingCells();
                 lastCommittedBuilding = committedBuildingTargets[0].Building;
@@ -379,9 +453,35 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
 
             if (changed)
             {
-                var prePhase = map?.GetComponent<AerialRaidPrePhaseComponent>();
-                prePhase?.NotifyCommittedTargetUpdated();
+                committedTargetsDirty = true;
             }
+        }
+
+        private void PublishCommittedTargetsIfChanged()
+        {
+            if (!committedTargetsDirty)
+            {
+                return;
+            }
+
+            committedTargetsDirty = false;
+            var snapshot = GetCommittedTargetSnapshot(desiredTargetCount);
+            // 快照校验可能调整主目标；这些变化已包含在本次结果中。
+            committedTargetsDirty = false;
+            var cells = snapshot.TargetCells;
+            bool changed = cells.Count != lastPublishedTargetCells.Count;
+            for (int i = 0; !changed && i < cells.Count; i++)
+            {
+                changed = cells[i] != lastPublishedTargetCells[i];
+            }
+            if (!changed)
+            {
+                return;
+            }
+
+            lastPublishedTargetCells.Clear();
+            lastPublishedTargetCells.AddRange(cells);
+            map?.GetComponent<AerialRaidPrePhaseComponent>()?.NotifyCommittedTargetUpdated();
         }
 
         private bool TryGetBaitTarget(out IntVec3 baitCell)
@@ -470,7 +570,7 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
                 return false;
             }
 
-            if (building.Destroyed || building.Map != map)
+            if (building.Destroyed || building.Map != map || building.Faction != Faction.OfPlayer)
             {
                 return false;
             }
@@ -498,10 +598,11 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
         {
             scanInProgress = false;
             scanIndex = 0;
+            scanBuildings = null;
             scanBestBuildings.Clear();
         }
 
-        private bool EnsureCommittedTargetValid(bool startScanOnFallback)
+        private bool EnsureCommittedTargetValid()
         {
             if (map == null)
             {
@@ -521,6 +622,7 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
             {
                 currentCommittedTarget = IntVec3.Invalid;
                 currentTargetSource = AerialRaidTargetSource.None;
+                rescanRequested = true;
             }
 
             ValidateCommittedBuildingTargets();
@@ -529,10 +631,6 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
                 lastCommittedBuilding = committedBuildingTargets[0].Building;
                 lastCommittedBuildingTarget = committedBuildingTargets[0].Cell;
                 CommitTarget(lastCommittedBuildingTarget, AerialRaidTargetSource.HighValueHomeBuilding);
-                if (startScanOnFallback && !scanInProgress)
-                {
-                    StartBuildingScan();
-                }
                 return true;
             }
 
@@ -540,18 +638,10 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
             if (IsValidCell(homeCenter))
             {
                 CommitTarget(homeCenter, AerialRaidTargetSource.HomeCenter);
-                if (startScanOnFallback && !scanInProgress)
-                {
-                    StartBuildingScan();
-                }
                 return true;
             }
 
             CommitTarget(map.Center, AerialRaidTargetSource.MapCenter);
-            if (startScanOnFallback && !scanInProgress)
-            {
-                StartBuildingScan();
-            }
             return true;
         }
 
@@ -617,6 +707,8 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
 
             if (removed)
             {
+                committedTargetsDirty = true;
+                rescanRequested = true;
                 SyncCommittedBuildingCells();
                 if (committedBuildingTargets.Count > 0)
                 {
@@ -627,10 +719,6 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
                 {
                     lastCommittedBuilding = null;
                     lastCommittedBuildingTarget = IntVec3.Invalid;
-                    if (prePhaseActive && !TryGetBaitTarget(out _) && !scanInProgress)
-                    {
-                        StartBuildingScan();
-                    }
                 }
             }
         }
@@ -760,6 +848,37 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
             return false;
         }
 
+        public override void FinalizeInit()
+        {
+            base.FinalizeInit();
+            EnsurePostLoadTargetsRestored();
+        }
+
+        /// <summary>在地图建筑生成后恢复存档中的目标；允许前置组件先于本组件初始化。</summary>
+        public void EnsurePostLoadTargetsRestored()
+        {
+            if (!needsPostLoadTargetRebuild)
+            {
+                return;
+            }
+
+            needsPostLoadTargetRebuild = false;
+            RebuildCommittedTargetsFromCells();
+            if (committedBuildingTargets.Count > 0)
+            {
+                lastCommittedBuilding = committedBuildingTargets[0].Building;
+                lastCommittedBuildingTarget = committedBuildingTargets[0].Cell;
+            }
+            else if (IsValidHomeBuildingCell(lastCommittedBuildingTarget))
+            {
+                lastCommittedBuilding = lastCommittedBuildingTarget.GetFirstBuilding(map);
+            }
+            else
+            {
+                lastCommittedBuilding = null;
+            }
+        }
+
         public override void ExposeData()
         {
             base.ExposeData();
@@ -769,29 +888,25 @@ namespace DMS_Legion.AerialRaid.AerialRaidComponents
             Scribe_Values.Look(ref cachedHomeCenter, "cachedHomeCenter", IntVec3.Invalid);
             Scribe_Values.Look(ref lastHomeCenterUpdateTick, "lastHomeCenterUpdateTick", -1);
             Scribe_Values.Look(ref prePhaseActive, "prePhaseActive", false);
+            Scribe_Values.Look(ref scanInProgress, "buildingScanInProgress", false);
+            Scribe_Values.Look(ref rescanRequested, "buildingRescanRequested", false);
+            Scribe_Values.Look(ref lastCompletedScanTick, "lastCompletedBuildingScanTick", -1);
             Scribe_Values.Look(ref desiredTargetCount, "desiredTargetCount", 1);
             Scribe_Collections.Look(ref committedBuildingTargetCells, "committedBuildingTargetCells", LookMode.Value);
+            Scribe_Collections.Look(ref committedFallbackTargetCells, "committedFallbackTargetCells", LookMode.Value);
+            Scribe_Values.Look(ref committedFallbackCenter, "committedFallbackCenter", IntVec3.Invalid);
             committedBuildingTargetCells ??= new List<IntVec3>();
+            committedFallbackTargetCells ??= new List<IntVec3>();
             committedBuildingTargets ??= new List<CommittedRaidTarget>();
             scanBestBuildings ??= new List<CommittedRaidTarget>();
 
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
             {
+                committedTargetsDirty = true;
+                bool interruptedScan = scanInProgress;
                 ClearScanState();
-                RebuildCommittedTargetsFromCells();
-                if (committedBuildingTargets.Count > 0)
-                {
-                    lastCommittedBuilding = committedBuildingTargets[0].Building;
-                    lastCommittedBuildingTarget = committedBuildingTargets[0].Cell;
-                }
-                else if (IsValidHomeBuildingCell(lastCommittedBuildingTarget))
-                {
-                    lastCommittedBuilding = lastCommittedBuildingTarget.GetFirstBuilding(map);
-                }
-                else
-                {
-                    lastCommittedBuilding = null;
-                }
+                rescanRequested |= interruptedScan;
+                needsPostLoadTargetRebuild = true;
             }
         }
     }

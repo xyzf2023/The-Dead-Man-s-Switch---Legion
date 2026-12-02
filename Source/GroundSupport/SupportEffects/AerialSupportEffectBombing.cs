@@ -7,7 +7,7 @@ namespace DMS_Legion.GroundSupport.SupportEffects
     /// <summary>
     /// 空中支援效果：轰炸
     /// </summary>
-    public class CompProperties_AerialSupportEffect_Bombing : CompProperties
+    public class CompProperties_AerialSupportEffect_Bombing : CompProperties, IExposable
     {
         /// <summary>
         /// 爆炸范围半径（格数）
@@ -61,6 +61,17 @@ namespace DMS_Legion.GroundSupport.SupportEffects
                     _damageDefCached = DefDatabase<DamageDef>.GetNamedSilentFail(damageDefDefName) ?? DamageDefOf.Bomb;
                 return _damageDefCached;
             }
+        }
+
+        public void ExposeData()
+        {
+            Scribe_Values.Look(ref explosionRadius, "explosionRadius", 1f);
+            Scribe_Values.Look(ref damageAmount, "damageAmount", 50);
+            Scribe_Values.Look(ref explosionCount, "explosionCount", 3);
+            Scribe_Values.Look(ref targetAreaRadius, "targetAreaRadius", 5f);
+            Scribe_Values.Look(ref explosionsPerTick, "explosionsPerTick", 2);
+            Scribe_Values.Look(ref explosionIntervalSeconds, "explosionIntervalSeconds", 0.2f);
+            Scribe_Values.Look(ref damageDefDefName, "damageDefDefName", "Bomb");
         }
 
         public CompProperties_AerialSupportEffect_Bombing()

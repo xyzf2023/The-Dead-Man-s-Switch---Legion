@@ -87,10 +87,14 @@ namespace DMS_Legion
             Current.Game.CurrentMap = map;
             CameraJumper.TryJump(map.Center, map, CameraJumper.MovementMode.Pan);
 
-            int pointCount = AerialSupportCoordinator.GetPointCountForSupportType(
-                DefDatabase<AerialSupportTypeDef>.GetNamed(NuclearStrikeDefName, false));
+            var supportType = DefDatabase<AerialSupportTypeDef>.GetNamedSilentFail(NuclearStrikeDefName);
+            if (supportType == null)
+            {
+                Messages.Message("DMSL_AerialSupport_InvalidConfiguration".Translate(), MessageTypeDefOf.RejectInput);
+                return false;
+            }
             var selector = new AerialSupportTargetSelector();
-            selector.StartSelection(null, map, pointCount,
+            selector.StartSelection(null, map, supportType,
                 points => OnMapSelectionComplete(points, map),
                 () => { });
             return true;

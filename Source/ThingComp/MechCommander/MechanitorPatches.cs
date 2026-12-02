@@ -2,9 +2,39 @@ using System;
 using HarmonyLib;
 using RimWorld;
 using Verse;
+using Verse.AI;
 
 namespace DMS_Legion
 {
+    /// <summary>原版御械师右键工作菜单可绕过机械体工作限制，禁止机械体选择自身为修理目标。</summary>
+    [HarmonyPatch(typeof(WorkGiver_RepairMech), nameof(WorkGiver_RepairMech.HasJobOnThing))]
+    internal static class Patch_WorkGiver_RepairMech_NoSelfRepair
+    {
+        static bool Prefix(Pawn pawn, Thing t, ref bool __result)
+        {
+            if (pawn != null && pawn == t && pawn.RaceProps.IsMechanoid)
+            {
+                __result = false;
+                return false;
+            }
+
+            return true;
+        }
+    }
+
+    /// <summary>兼容已有自修工作：清理时阻止修理完成动作递归结束同一工作。</summary>
+    [HarmonyPatch(typeof(Pawn_JobTracker), nameof(Pawn_JobTracker.EndCurrentJob))]
+    internal static class Patch_RepairMech_SelfRepairCleanup
+    {
+        static bool Prefix(Pawn_JobTracker __instance)
+        {
+            JobDriver driver = __instance.curDriver;
+            return !(driver is JobDriver_RepairMech && driver.ended
+                && driver.pawn != null && driver.pawn.RaceProps.IsMechanoid
+                && __instance.curJob != null && __instance.curJob.targetA.Thing == driver.pawn);
+        }
+    }
+
     /// <summary>
     /// 作用：使带 CompMechCommanderMarker 的 Commander 满足「应是机械师」判定。
     /// 原版 ShouldBeMechanitor 仅对「玩家方 + 有机械链接植入」返回 true；本补丁在返回 false 时，
@@ -115,11 +145,13 @@ namespace DMS_Legion
     }
 
     /// <summary>
-    /// 禁止指挥官被其他机械体/指挥官设为监管对象。
+    /// 禁止军团指挥官将另一个军团指挥官设为监管对象。
     /// </summary>
     [HarmonyPatch(typeof(MechanitorUtility), "CanControlMech")]
     public static class Patch_MechanitorUtility_CanControlMech
     {
+        private const string CommanderDefName = "DMSL_Mech_Commander";
+
         [HarmonyPostfix]
         public static void Postfix(Pawn pawn, Pawn mech, ref AcceptanceReport __result)
         {
@@ -128,8 +160,7 @@ namespace DMS_Legion
                 return;
             }
 
-            // 被控目标是指挥官（带机控标记）且尝试监管的是机械体时，拒绝
-            if (CompMechCommanderMarker.PawnHasMarker(mech) && pawn.RaceProps.IsMechanoid)
+            if (pawn.def?.defName == CommanderDefName && mech.def?.defName == CommanderDefName)
             {
                 __result = new AcceptanceReport("DMSL_Commander_CannotBeControlledByMech".Translate());
             }

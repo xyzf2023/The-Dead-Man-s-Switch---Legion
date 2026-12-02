@@ -11,12 +11,15 @@ namespace DMS_Legion
     /// </summary>
     public class CompAbilityEffect_RepairDesignate : CompAbilityEffect
     {
+        private const string SelfRepairJobDefName = "DMSL_Job_MechSelfRepair";
         /// <summary>
         /// 已发送消息的目标缓存（避免重复发送）
         /// 使用 Pawn 的 ID 作为键，每秒清空一次
         /// </summary>
         private static HashSet<int> notifiedTargets = new HashSet<int>();
         private static int lastTick = -1;
+        private static int lastObservedTick = -1;
+        private static System.WeakReference<Game>? notifiedGame;
         /// <summary>
         /// 获取组件属性（类型安全的访问）
         /// </summary>
@@ -52,8 +55,9 @@ namespace DMS_Legion
                 return false;
             }
 
-            // 检查是否为友方机械体
-            if (!IsFriendlyMechanoid(this.parent.pawn, targetPawn))
+            // 自修使用独立任务；其他目标仍按普通维修规则检查。
+            Pawn caster = this.parent.pawn;
+            if (targetPawn == caster ? !CanStartSelfRepair(caster) : !IsFriendlyMechanoid(caster, targetPawn))
             {
                 return false;
             }
@@ -65,12 +69,19 @@ namespace DMS_Legion
             if (!canRepair)
             {
                 // 每秒清空一次缓存（60 ticks = 1秒）
+                Game currentGame = Current.Game;
                 int currentTick = Find.TickManager.TicksGame;
-                if (currentTick - lastTick >= 60)
+                bool gameChanged = notifiedGame == null ||
+                    !notifiedGame.TryGetTarget(out Game? cachedGame) ||
+                    !ReferenceEquals(cachedGame, currentGame);
+                if (gameChanged || currentTick < lastObservedTick || currentTick - lastTick >= 60)
                 {
                     notifiedTargets.Clear();
                     lastTick = currentTick;
+                    if (gameChanged)
+                        notifiedGame = new System.WeakReference<Game>(currentGame);
                 }
+                lastObservedTick = currentTick;
 
                 // 如果还没有发送过消息，则发送
                 int targetId = targetPawn.thingIDNumber;
@@ -87,7 +98,7 @@ namespace DMS_Legion
 
         /// <summary>
         /// 应用能力效果：执行修理工作
-        /// CanApplyOn已经检查了所有条件，这里只需要执行修理工作
+        /// 再次验证目标，避免施法期间状态变化或绕过选取检查。
         /// </summary>
         public override void Apply(LocalTargetInfo target, LocalTargetInfo dest)
         {
@@ -98,14 +109,37 @@ namespace DMS_Legion
             }
 
             Pawn caster = this.parent.pawn;
-            if (caster == null)
+            if (caster == null || caster.jobs == null)
             {
                 return;
             }
 
-            // CanApplyOn已经检查了所有条件，这里直接执行修理工作
-            Job job = JobMaker.MakeJob(JobDefOf.RepairMech, targetPawn);
+            bool selfRepair = caster == targetPawn;
+            if (selfRepair ? !CanStartSelfRepair(caster) || !MechRepairUtility.CanRepair(caster)
+                : !CanRepairTarget(caster, targetPawn))
+            {
+                return;
+            }
+
+            JobDef jobDef = DefDatabase<JobDef>.GetNamedSilentFail(selfRepair
+                ? SelfRepairJobDefName : WorkGiver_MechRepairMech.DMSLRepairJobDefName);
+            if (jobDef == null)
+            {
+                return;
+            }
+
+            Job job = JobMaker.MakeJob(jobDef, targetPawn);
             caster.jobs.TryTakeOrderedJob(job, new JobTag?(JobTag.Misc), false);
+        }
+
+        /// <summary>自修只允许玩家控制的工程师或指挥官，并与右键自修入口使用相同条件。</summary>
+        private static bool CanStartSelfRepair(Pawn pawn)
+        {
+            return ModsConfig.BiotechActive && JobDriver_MechSelfRepair.IsEligible(pawn)
+                && pawn.Spawned && !pawn.Dead && !pawn.Downed && pawn.Faction == Faction.OfPlayer
+                && pawn.jobs != null && pawn.jobs.curDriver is not JobDriver_MechSelfRepair
+                && pawn.health?.hediffSet != null && pawn.needs?.energy != null
+                && pawn.health.capacities.CapableOf(PawnCapacityDefOf.Manipulation);
         }
 
         /// <summary>

@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using Verse;
 
 namespace DMS_Legion
@@ -9,24 +9,46 @@ namespace DMS_Legion
     /// </summary>
     public static class RepairSpeedBoostCache
     {
-        private static Dictionary<Pawn, float> speedMultipliers = new Dictionary<Pawn, float>();
+        // 弱键不延长 Pawn 的生命周期；读档后的新 Pawn 会按自身 Hediff 重建。
+        private static ConditionalWeakTable<Pawn, CachedMultiplier> speedMultipliers = new ConditionalWeakTable<Pawn, CachedMultiplier>();
+
+        private sealed class CachedMultiplier
+        {
+            public readonly float Value;
+
+            public CachedMultiplier(float value)
+            {
+                Value = value;
+            }
+        }
 
         /// <summary>
         /// 获取 Pawn 的修理速度修正值（默认1.0）
         /// </summary>
         public static float GetSpeedMultiplier(Pawn pawn)
         {
-            if (pawn == null)
+            if (pawn?.health?.hediffSet == null)
             {
                 return 1f;
             }
 
-            if (speedMultipliers.TryGetValue(pawn, out float multiplier))
+            return speedMultipliers.GetValue(pawn, ReadSpeedMultiplier).Value;
+        }
+
+        private static CachedMultiplier ReadSpeedMultiplier(Pawn pawn)
+        {
+            var hediffs = pawn.health.hediffSet.hediffs;
+            // 与添加时后写入的倍率优先保持一致，不将多个 Buff 的倍率相乘。
+            for (int i = hediffs.Count - 1; i >= 0; i--)
             {
-                return multiplier;
+                var boost = hediffs[i].TryGetComp<HediffComp_RepairSpeedBoost>();
+                if (boost != null)
+                {
+                    return new CachedMultiplier(boost.Props.speedMultiplier);
+                }
             }
 
-            return 1f; // 默认无修正
+            return new CachedMultiplier(1f);
         }
 
         /// <summary>
@@ -39,14 +61,10 @@ namespace DMS_Legion
                 return;
             }
 
-            if (multiplier == 1f)
+            speedMultipliers.Remove(pawn);
+            if (multiplier != 1f)
             {
-                // 如果是默认值，从缓存中移除（节省内存）
-                speedMultipliers.Remove(pawn);
-            }
-            else
-            {
-                speedMultipliers[pawn] = multiplier;
+                speedMultipliers.Add(pawn, new CachedMultiplier(multiplier));
             }
         }
 
@@ -66,7 +84,7 @@ namespace DMS_Legion
         /// </summary>
         public static void ClearAllCache()
         {
-            speedMultipliers.Clear();
+            speedMultipliers = new ConditionalWeakTable<Pawn, CachedMultiplier>();
         }
     }
 }

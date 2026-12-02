@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <JobDef>
+    <defName>DMSL_Job_MechSelfRepair</defName>
+    <label>自我修理</label>
+    <driverClass>DMS_Legion.JobDriver_MechSelfRepair</driverClass>
+    <reportString>正在自我修理。</reportString>
+    <playerInterruptible>true</playerInterruptible>
+  </JobDef>
+</Defs>

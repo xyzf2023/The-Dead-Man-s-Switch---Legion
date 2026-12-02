@@ -1,0 +1,6 @@
+<Project>
+  <!-- CE 中间目录中的生成源码不属于主程序集。 -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'DMS_Legion'">
+    <Compile Remove="obj_ce\**\*.cs" />
+  </ItemGroup>
+</Project>

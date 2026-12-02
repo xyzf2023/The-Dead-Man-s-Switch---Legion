@@ -5,182 +5,126 @@ using Verse;
 
 namespace DMS_Legion.GroundSupport
 {
-    /// <summary>
-    /// 通用空中支援选点管理器 - 一次性状态对象
-    /// 严格按照MD文档定义实现，负责引导玩家连续选择指定数量的目标点
-    /// </summary>
+    /// <summary>一次性选点会话，绑定发起时的地图，结束时仅清理自己的 Targeter。</summary>
     public class AerialSupportTargetSelector
     {
-        // 输入参数
+        private static AerialSupportTargetSelector? activeSelector;
         private Pawn? instigator;
         private Map? targetMap;
         private int selectionCount;
+        private AerialSupportTypeDef? supportType;
         private Action<List<IntVec3>>? onComplete;
         private Action? onCancelled;
-
-        // 内部状态
-        private List<IntVec3> selectedPoints;
-        private TargetingParameters targetingParams;
+        private readonly List<IntVec3> selectedPoints = new List<IntVec3>();
         private bool isActive;
 
-        /// <summary>
-        /// 构造函数 - 创建一次性选点管理器实例
-        /// </summary>
-        public AerialSupportTargetSelector()
-        {
-            selectedPoints = new List<IntVec3>();
-            targetingParams = new TargetingParameters
-            {
-                canTargetLocations = true,
-                canTargetSelf = false,
-                canTargetPawns = false,
-                canTargetBuildings = true,
-                canTargetAnimals = false,
-                canTargetHumans = false,
-                canTargetMechs = false,
-                canTargetItems = false,
-                validator = (target) =>
-                {
-                    Map m = Find.CurrentMap;
-                    return m != null && target.Cell.InBounds(m) && target.Cell.Walkable(m);
-                }
-            };
-        }
+        public void StartSelection(Pawn? instigator, int count, Action<List<IntVec3>> complete, Action cancelled)
+            => StartSelection(instigator, instigator?.Map ?? Find.CurrentMap, count, complete, cancelled);
 
-        /// <summary>
-        /// 开始选点流程（使用 Find.CurrentMap 校验，适用于能力等单地图场景）
-        /// </summary>
-        public void StartSelection(Pawn? instigator, int selectionCount, Action<List<IntVec3>> onComplete, Action onCancelled)
-        {
-            StartSelection(instigator, null, selectionCount, onComplete, onCancelled);
-        }
+        public void StartSelection(Pawn? instigator, Map? map, int count, Action<List<IntVec3>> complete, Action cancelled)
+            => BeginSelection(instigator, map, count, null, complete, cancelled);
 
-        /// <summary>
-        /// 开始选点流程
-        /// </summary>
-        /// <param name="instigator">发起选点的 pawn，可为 null</param>
-        /// <param name="targetMap">目标地图；非 null 时校验与选点均限定在该地图，并会切换当前视图到该地图（多地图时不混淆）</param>
-        /// <param name="selectionCount">需要选择的点数</param>
-        /// <param name="onComplete">选点完成的回调</param>
-        /// <param name="onCancelled">选点取消的回调</param>
-        public void StartSelection(Pawn? instigator, Map? targetMap, int selectionCount, Action<List<IntVec3>> onComplete, Action onCancelled)
+        public void StartSelection(Pawn? instigator, Map? map, AerialSupportTypeDef type,
+            Action<List<IntVec3>> complete, Action cancelled)
+            => BeginSelection(instigator, map, AerialSupportCoordinator.GetPointCountForSupportType(type),
+                type.EffectiveType, complete, cancelled);
+
+        private void BeginSelection(Pawn? instigator, Map? map, int count, AerialSupportTypeDef? type,
+            Action<List<IntVec3>> complete, Action cancelled)
         {
-            if (selectionCount <= 0)
+            activeSelector?.Cancel();
+            if (map == null || count <= 0 || map.generatorDef?.isUnderground == true)
             {
-                Log.Error($"[DMS_Legion] selectionCount 必须大于0，当前值: {selectionCount}");
+                cancelled?.Invoke();
                 return;
             }
-            if (onComplete == null)
-            {
-                Log.Error("[DMS_Legion] onComplete 回调不能为null");
-                return;
-            }
-            if (onCancelled == null)
-            {
-                Log.Error("[DMS_Legion] onCancelled 回调不能为null");
-                return;
-            }
-
             this.instigator = instigator;
-            this.targetMap = targetMap;
-            this.selectionCount = selectionCount;
-            this.onComplete = onComplete;
-            this.onCancelled = onCancelled;
+            targetMap = map;
+            selectionCount = count;
+            supportType = type;
+            onComplete = complete;
+            onCancelled = cancelled;
             selectedPoints.Clear();
             isActive = true;
-
-            if (targetMap != null)
-            {
-                targetingParams.validator = (target) =>
-                    target.Cell.InBounds(targetMap) && target.Cell.Walkable(targetMap);
-                Current.Game.CurrentMap = targetMap;
-            }
-            else
-            {
-                targetingParams.validator = (target) =>
-                {
-                    Map m = Find.CurrentMap;
-                    return m != null && target.Cell.InBounds(m) && target.Cell.Walkable(m);
-                };
-            }
-
+            activeSelector = this;
+            Current.Game.CurrentMap = map;
             StartSelectingNextPoint();
         }
 
-        /// <summary>
-        /// 开始选择下一个点
-        /// </summary>
+        private bool IsValidTarget(LocalTargetInfo target) =>
+            isActive && targetMap != null && Find.CurrentMap == targetMap &&
+            target.IsValid && target.Cell.InBounds(targetMap) &&
+            (supportType?.AllowsTarget(target.Cell, targetMap) ?? target.Cell.Walkable(targetMap)) &&
+            !(supportType?.flightPathType == "CustomLine" && selectedPoints.Count > 0 && selectedPoints[0] == target.Cell);
+
         private void StartSelectingNextPoint()
         {
-            if (!isActive) return;
-
-            // 检查是否已完成所有选点
-            if (selectedPoints.Count >= selectionCount)
+            var parameters = new TargetingParameters
             {
-                CompleteSelection();
-                return;
-            }
-
-            // 使用Find.Targeter.BeginTargeting开始选点
-            Find.Targeter.BeginTargeting(
-                targetingParams,
-                OnPointSelected,
-                null,
-                null,
-                instigator,
-                OnSelectionCancelled  // 任意取消都终止整个流程
-            );
+                canTargetLocations = true, canTargetBuildings = true,
+                canTargetPawns = false, canTargetItems = false
+            };
+            Find.Targeter.BeginTargeting(parameters, OnPointSelected, DrawPreview, IsValidTarget,
+                instigator, OnTargeterFinished, null, true, DrawLabel, _ =>
+                {
+                    if (isActive && (Find.CurrentMap != targetMap || !Find.Maps.Contains(targetMap!))) Cancel();
+                });
         }
 
-        /// <summary>
-        /// 点选择完成的回调
-        /// </summary>
+        private void DrawPreview(LocalTargetInfo target)
+        {
+            if (IsValidTarget(target) && supportType != null)
+                AerialSupportTargetPreview.Draw(supportType, targetMap!, selectedPoints, target.Cell);
+        }
+
+        private void DrawLabel(LocalTargetInfo target)
+        {
+            if (!isActive || targetMap != Find.CurrentMap) return;
+            string label = "DMSL_AerialSupport_SelectPoint".Translate(supportType?.LabelCap ?? string.Empty,
+                selectedPoints.Count + 1, selectionCount);
+            if (supportType != null)
+            {
+                float radius = AerialSupportTargetPreview.MaxRadius(supportType);
+                if (radius > 0f) label += "\n" + "DMSL_AerialSupport_PreviewRadius".Translate(radius.ToString("0.#"));
+            }
+            Widgets.MouseAttachedLabel(label);
+        }
+
         private void OnPointSelected(LocalTargetInfo target)
         {
-            if (!isActive) return;
-
-            IntVec3 selectedCell = target.Cell;
-            selectedPoints.Add(selectedCell);
-
-            // 显示确认消息（统一格式）
-            string progressMessage = $"位置已确认：{selectedCell}（{selectedPoints.Count}/{selectionCount}）";
-            MessageTypeDef messageType = selectedPoints.Count >= selectionCount ?
-                MessageTypeDefOf.PositiveEvent : MessageTypeDefOf.NeutralEvent;
-
-            Messages.Message(progressMessage.Translate(), messageType);
-
-            // 继续选择下一个点或完成
+            if (!IsValidTarget(target)) return;
+            selectedPoints.Add(target.Cell);
             if (selectedPoints.Count < selectionCount)
             {
+                Messages.Message("DMSL_AerialSupport_PointSelected".Translate(selectedPoints.Count, selectionCount),
+                    MessageTypeDefOf.NeutralEvent);
                 StartSelectingNextPoint();
+                return;
             }
-            else
-            {
-                CompleteSelection();
-            }
+            isActive = false;
+            activeSelector = null;
+            onComplete?.Invoke(new List<IntVec3>(selectedPoints));
         }
 
-        /// <summary>
-        /// 选点取消的回调 - 立即终止整个流程
-        /// </summary>
-        private void OnSelectionCancelled()
+        private void OnTargeterFinished()
         {
             if (!isActive) return;
-
             isActive = false;
-            Find.Targeter.StopTargeting();
+            if (activeSelector == this) activeSelector = null;
             onCancelled?.Invoke();
         }
 
-        /// <summary>
-        /// 完成选点流程
-        /// </summary>
-        private void CompleteSelection()
+        public void Cancel()
         {
             if (!isActive) return;
-
+            // 先切换状态，避免 StopTargeting 的完成回调再次取消 Job。
             isActive = false;
-            onComplete?.Invoke(selectedPoints);
+            if (activeSelector == this)
+            {
+                activeSelector = null;
+                Find.Targeter.StopTargeting();
+            }
+            onCancelled?.Invoke();
         }
     }
 }

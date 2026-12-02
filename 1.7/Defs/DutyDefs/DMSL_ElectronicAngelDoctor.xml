@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <DutyDef>
+    <defName>DMSL_ElectronicAngelDoctor</defName>
+    <thinkNode Class="ThinkNode_Priority">
+      <subNodes>
+        <li Class="DMS_Legion.Incidents.ElectronicAngel.JobGiver_ElectronicAngelTreatment" />
+        <li Class="DMS_Legion.Incidents.ElectronicAngel.JobGiver_ElectronicAngelIdle" />
+        <li Class="JobGiver_WanderNearDutyLocation">
+          <wanderRadius>8</wanderRadius>
+          <maxDanger>Some</maxDanger>
+          <ticksBetweenWandersRange>30~100</ticksBetweenWandersRange>
+          <expiryInterval>120</expiryInterval>
+        </li>
+        <li Class="JobGiver_Idle" />
+      </subNodes>
+    </thinkNode>
+  </DutyDef>
+</Defs>

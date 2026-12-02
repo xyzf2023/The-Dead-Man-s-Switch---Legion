@@ -40,7 +40,7 @@ namespace DMS_Legion
             ThingDef? pdef = Props.projectileDef;
             if (pdef == null)
                 yield break;
-            int count = Projectile_IED.GetDeployedCount(map, pdef, weaponId);
+            Projectile_IED.GetWeaponAvailability(map, pdef, weaponId, out bool canDetonate, out bool canClear);
 
             var cmd = new Command_Action
             {
@@ -56,14 +56,11 @@ namespace DMS_Legion
                         tmpDeployed[i].TriggerImmediate();
                 }
             };
-            if (count <= 0)
+            if (!canDetonate)
                 cmd.Disable(NoIEDToDetonateReason.Translate());
             yield return cmd;
 
             // 清除 IED Gizmo：清除场上此武器关联的所有 IED 飞行物（与引爆同一绑定逻辑）
-            int clearCount = 0;
-            Projectile_IED.GetAllForWeapon(map, pdef, weaponId, tmpDeployed);
-            clearCount = tmpDeployed.Count;
             var clearCmd = new Command_Action
             {
                 defaultLabel = "DMSL_IED_Clear".Translate(),
@@ -76,7 +73,7 @@ namespace DMS_Legion
                         tmpDeployed[i].Destroy();
                 }
             };
-            if (clearCount <= 0)
+            if (!canClear)
                 clearCmd.Disable(NoIEDToClearReason.Translate());
             yield return clearCmd;
         }

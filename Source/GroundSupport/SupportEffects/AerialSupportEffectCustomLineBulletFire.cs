@@ -13,7 +13,7 @@ namespace DMS_Legion.GroundSupport.SupportEffects
     /// </summary>
     public class CompProperties_AerialSupportEffect_CustomLineBulletFire : CompProperties
     {
-        /// <summary>总共发射多少发子弹</summary>
+        /// <summary>总齐射次数，每次发射 bulletsPerShot 发子弹</summary>
         public int bulletCount = 10;
 
         /// <summary>发射间隔（基于用户线段上的相对进度 0~1）</summary>
@@ -63,45 +63,22 @@ namespace DMS_Legion.GroundSupport.SupportEffects
                 return;
             }
 
-            // 不在用户线段范围内则不发射
-            if (progress < startProgress || progress > endProgress)
-            {
-                return;
-            }
-
-            // 已经发完
-            if (firedBulletCount >= props.bulletCount)
-            {
-                return;
-            }
-
+            if (progress < startProgress || firedBulletCount >= props.bulletCount) return;
             float range = endProgress - startProgress;
-            if (Mathf.Abs(range) < 0.0001f)
+            if (range <= 0f || props.fireInterval <= 0f) return;
+            float relativeProgress = Mathf.Clamp01((progress - startProgress) / range);
+
+            // 同一 Tick 可能跨过多个阈值。按已发次数恢复，跨过终点时也补齐最后一批。
+            while (firedBulletCount < props.bulletCount)
             {
-                return;
-            }
-
-            // 将当前进度映射到 [0,1] 相对进度
-            float relativeProgress = (progress - startProgress) / range;
-
-            // 判断是否到达下一次发射间隔：
-            // 只要当前相对进度比上一次发射进度多了 fireInterval，就再发一发
-            float delta = relativeProgress - lastFireProgress;
-            if (lastFireProgress < 0f || delta >= props.fireInterval)
-            {
-                // 已发数量与上限双重检查
-                if (firedBulletCount >= props.bulletCount)
-                {
-                    return;
-                }
-
-                // 发射并排的子弹
+                float shotProgress = AerialSupportFlightPathUtility.ShotProgress(
+                    firedBulletCount, props.bulletCount, props.fireInterval);
+                if (shotProgress > relativeProgress + 0.00001f) break;
+                Vector3 origin = Vector3.Lerp(flight.UserStartPoint.ToVector3Shifted(),
+                    flight.UserEndPoint.ToVector3Shifted(), shotProgress);
                 for (int i = 0; i < props.bulletsPerShot; i++)
-                {
-                    FireBullet(flight, map, props, supportType, i, props.bulletsPerShot);
-                }
-
-                lastFireProgress = relativeProgress;
+                    FireBullet(flight, map, props, supportType, i, props.bulletsPerShot, origin);
+                lastFireProgress = shotProgress;
                 firedBulletCount++;
             }
         }
@@ -116,7 +93,7 @@ namespace DMS_Legion.GroundSupport.SupportEffects
             CompProperties_AerialSupportEffect_CustomLineBulletFire props,
             AerialSupportTypeDef supportType,
             int bulletIndex,
-            int totalBullets)
+            int totalBullets, Vector3 scheduledOrigin)
         {
             if (map == null || props == null || props.bulletThingDef == null || supportType == null)
             {
@@ -125,7 +102,7 @@ namespace DMS_Legion.GroundSupport.SupportEffects
             }
 
             // 1. 计算飞机当前位置（世界坐标）
-            Vector3 aircraftPos = flight.CurrentPosition;
+            Vector3 aircraftPos = scheduledOrigin;
             IntVec3 aircraftCell = aircraftPos.ToIntVec3();
 
             // 2. 计算发射方向（沿飞机飞行方向）
@@ -147,6 +124,7 @@ namespace DMS_Legion.GroundSupport.SupportEffects
             float offsetDistance = (bulletIndex - (totalBullets - 1) * 0.5f) * props.bulletSpacing;
             Vector3 offsetPos = aircraftPos + rightVector * offsetDistance;
             IntVec3 offsetCell = offsetPos.ToIntVec3();
+            if (!offsetCell.InBounds(map)) return;
 
             // 4. 计算目标位置（飞机前方 bulletRange 距离，所有子弹都朝同一方向）
             // 注意：目标位置不应该应用偏移，所有并排子弹都应该朝着飞机前方发射
@@ -169,7 +147,7 @@ namespace DMS_Legion.GroundSupport.SupportEffects
             LocalTargetInfo intendedTarget = usedTarget;
 
             projectile.Launch(
-                launcher: null,
+                launcher: flight.instigator,
                 origin: offsetPos,
                 usedTarget: usedTarget,
                 intendedTarget: intendedTarget,

@@ -10,7 +10,7 @@ namespace DMS_Legion.GroundSupport.SupportEffects
     /// 空中支援效果：消防泡沫波纹扩散（FirefoamRipple）
     /// 以中心格为起点向外扩散，逐格灭火并可选留下消防泡沫污渍；无可见波纹绘制。
     /// </summary>
-    public class CompProperties_AerialSupportEffect_FirefoamRipple : CompProperties
+    public class CompProperties_AerialSupportEffect_FirefoamRipple : CompProperties, IExposable
     {
         /// <summary>最大扩散半径（格）</summary>
         public float maxRadius = 15f;
@@ -23,6 +23,14 @@ namespace DMS_Legion.GroundSupport.SupportEffects
 
         /// <summary>是否在扫过的格子上尝试生成消防泡沫污渍</summary>
         public bool placeFilth = true;
+
+        public void ExposeData()
+        {
+            Scribe_Values.Look(ref maxRadius, "maxRadius", 15f);
+            Scribe_Values.Look(ref expandSpeedCellsPerTick, "expandSpeedCellsPerTick", 0.5f);
+            Scribe_Values.Look(ref extinguishDamage, "extinguishDamage", DMSL_FirefoamUtility.DefaultExtinguishDamage);
+            Scribe_Values.Look(ref placeFilth, "placeFilth", true);
+        }
 
         public CompProperties_AerialSupportEffect_FirefoamRipple()
         {
@@ -93,7 +101,7 @@ namespace DMS_Legion.GroundSupport.SupportEffects
 
         public override void MapComponentTick()
         {
-            if (activeFirefoamRippleSequences != null)
+            if (activeFirefoamRippleSequences != null && activeFirefoamRippleSequences.Count > 0)
                 activeFirefoamRippleSequences.RemoveAll(seq => seq.Tick(this));
         }
 
@@ -142,7 +150,7 @@ namespace DMS_Legion.GroundSupport.SupportEffects
             if (Scribe.mode == LoadSaveMode.Saving && processedCellIndices != null)
                 processedCellIndicesList = new List<int>(processedCellIndices);
             Scribe_Collections.Look(ref processedCellIndicesList, "processedCellIndices", LookMode.Value);
-            if (Scribe.mode == LoadSaveMode.PostLoadInit)
+            if (Scribe.mode == LoadSaveMode.LoadingVars)
                 processedCellIndices = processedCellIndicesList != null
                     ? new HashSet<int>(processedCellIndicesList)
                     : new HashSet<int>();
@@ -163,27 +171,23 @@ namespace DMS_Legion.GroundSupport.SupportEffects
                 : DMSL_FirefoamUtility.DefaultExtinguishDamage;
             bool placeFilth = rippleProps.placeFilth;
 
-            int rCeil = Mathf.CeilToInt(toRadius + CellHitPadding);
-            for (int dx = -rCeil; dx <= rCeil; dx++)
+            foreach (IntVec3 cell in AerialSupportWaveUtility.AnnulusCandidates(center,
+                fromRadius - CellHitPadding, toRadius + CellHitPadding, mapVal.Size))
             {
-                for (int dz = -rCeil; dz <= rCeil; dz++)
-                {
-                    IntVec3 cell = center + new IntVec3(dx, 0, dz);
-                    if (!cell.InBounds(mapVal))
-                        continue;
+                if (!cell.InBounds(mapVal))
+                    continue;
 
-                    float dist = (cell - center).LengthHorizontal;
-                    if (!(fromRadius - CellHitPadding < dist && dist <= toRadius + CellHitPadding))
-                        continue;
+                float dist = (cell - center).LengthHorizontal;
+                if (!(fromRadius - CellHitPadding < dist && dist <= toRadius + CellHitPadding))
+                    continue;
 
-                    int cellIndex = mapVal.cellIndices.CellToIndex(cell);
-                    if (processedCellIndices.Contains(cellIndex))
-                        continue;
-                    processedCellIndices.Add(cellIndex);
+                int cellIndex = mapVal.cellIndices.CellToIndex(cell);
+                if (processedCellIndices.Contains(cellIndex))
+                    continue;
+                processedCellIndices.Add(cellIndex);
 
-                    DMSL_FirefoamUtility.ExtinguishFiresAtCell(cell, mapVal, extinguishDamage);
-                    DMSL_FirefoamUtility.TryPlaceFirefoamFilth(cell, mapVal, placeFilth);
-                }
+                DMSL_FirefoamUtility.ExtinguishFiresAtCell(cell, mapVal, extinguishDamage);
+                DMSL_FirefoamUtility.TryPlaceFirefoamFilth(cell, mapVal, placeFilth);
             }
         }
 
@@ -194,7 +198,7 @@ namespace DMS_Legion.GroundSupport.SupportEffects
         {
             if (map == null)
             {
-                map = Find.CurrentMap;
+                map = controller.map;
                 if (map == null)
                     return true;
             }

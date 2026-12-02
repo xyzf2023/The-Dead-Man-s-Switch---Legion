@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using RimWorld;
 using UnityEngine;
@@ -13,7 +14,7 @@ namespace DMS_Legion.GroundSupport
     /// <summary>
     /// 空中支援渲染器，专门负责飞机贴图的渲染、到达通知和组件协调
     /// </summary>
-    public class AerialSupportRenderer : MapComponent
+    public class AerialSupportRenderer : MapComponent, IThingHolder
     {
         private List<AircraftFlight> activeFlights = new List<AircraftFlight>();
         private List<BombingSequence> activeBombingSequences = new List<BombingSequence>();
@@ -32,6 +33,20 @@ namespace DMS_Legion.GroundSupport
         public AerialSupportRenderer(Map map) : base(map)
         {
             // 效果执行现在由组件直接处理
+        }
+
+        public IThingHolder ParentHolder => map;
+        public ThingOwner GetDirectlyHeldThings() => null!;
+        public void GetChildHolders(List<IThingHolder> children)
+        {
+            foreach (var flight in activeFlights) children.Add(flight);
+        }
+
+        internal void PrepareTroopsForMapRemoval()
+        {
+            foreach (var flight in activeFlights) flight.TryReleaseContents();
+            foreach (var thing in map.listerThings.AllThings.ToArray())
+                if (thing is PawnAerialDrop drop) drop.Destroy();
         }
 
         /// <summary>
@@ -54,8 +69,12 @@ namespace DMS_Legion.GroundSupport
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
             {
                 // 清理明显无效的对象（比如null引用或损坏的数据）
-                activeFlights.RemoveAll(flight => flight == null || flight.supportType == null);
+                activeFlights ??= new List<AircraftFlight>();
+                activeBombingSequences ??= new List<BombingSequence>();
+                activeFlights.RemoveAll(flight => flight == null || (flight.supportType == null && flight.TryReleaseContents()));
                 activeBombingSequences.RemoveAll(seq => seq == null);
+                foreach (var flight in activeFlights) flight.BindOwner(this);
+                foreach (var sequence in activeBombingSequences) sequence.BindOwner(map);
             }
         }
 
@@ -65,10 +84,19 @@ namespace DMS_Legion.GroundSupport
         public override void MapComponentTick()
         {
             // 更新所有飞行效果，移除已完成的飞行
-            activeFlights.RemoveAll(flight => flight.Tick());
+            // 子飞行可在 Tick 中加入列表；本轮只推进原有实例。
+            int count = activeFlights.Count;
+            for (int i = count - 1; i >= 0; i--)
+            {
+                activeFlights[i].BindOwner(this);
+                if (activeFlights[i].Tick() && activeFlights[i].TryReleaseContents()) activeFlights.RemoveAt(i);
+            }
 
             // 更新所有轰炸序列
-            activeBombingSequences.RemoveAll(seq => seq.Tick());
+            if (activeBombingSequences.Count > 0)
+            {
+                activeBombingSequences.RemoveAll(seq => { seq.BindOwner(map); return seq.Tick(); });
+            }
         }
 
         /// <summary>
@@ -129,6 +157,20 @@ namespace DMS_Legion.GroundSupport
         /// <summary>
         /// 若存在皇权支援上下文，则执行消耗（Notify_Used、TryRemoveFavor）并清空上下文。在「选点完成且空中支援成功召唤」后调用。
         /// </summary>
+        internal AerialSupportSelectionContext? TakeLegacySelectionContext(Pawn pawn, int jobLoadId)
+        {
+            if (selectedSupportType == null) return null;
+            var context = new AerialSupportSelectionContext
+            {
+                caller = pawn, map = map, supportType = selectedSupportType, jobLoadId = jobLoadId,
+                permitDef = royalPermitCaller == pawn ? royalPermitDef : null,
+                faction = royalPermitCaller == pawn ? royalPermitFaction : null, free = royalPermitFree
+            };
+            selectedSupportType = null;
+            ClearRoyalPermitContext();
+            return context;
+        }
+
         public void ConsumeRoyalPermitIfSet()
         {
             if (!ModsConfig.RoyaltyActive)
@@ -157,6 +199,7 @@ namespace DMS_Legion.GroundSupport
         {
             if (flight != null)
             {
+                flight.BindOwner(this);
                 activeFlights.Add(flight);
             }
         }
@@ -174,6 +217,7 @@ namespace DMS_Legion.GroundSupport
             }
 
             // 注册Flight实例
+            flight.BindOwner(this);
             activeFlights.Add(flight);
 
             // 触发飞机出现时的状态影响效果（Spawn Effects）
@@ -293,44 +337,7 @@ namespace DMS_Legion.GroundSupport
         /// </summary>
         public IntVec3 CalculateFlightStartPosition(IntVec3 target, Map map, AerialSupportTypeDef? supportType)
         {
-            if (map == null)
-            {
-                Log.Error("[DMS_Legion] 无法计算飞行起点：map为null");
-                return target;
-            }
-
-            if (supportType == null)
-            {
-                Log.Error("[DMS_Legion] 无法计算飞行起点：supportType为null");
-                return target;
-            }
-
-            IntVec3 startPos;
-
-            // 根据配置的方向选择起点
-            if (!string.IsNullOrEmpty(supportType.startDirection) &&
-                supportType.startDirection != "Random")
-            {
-                startPos = GetEdgeCellByDirection(map, supportType.startDirection, target, supportType);
-            }
-            else
-            {
-                // 随机选择边缘点
-                startPos = CellFinder.RandomEdgeCell(map);
-            }
-
-            // 确保起点和目标点不同
-            if (startPos == target)
-            {
-                // 如果选到的点和目标点相同，稍微偏移一下
-                startPos = new IntVec3(
-                    Mathf.Clamp(startPos.x + 1, 0, map.Size.x - 1),
-                    0,
-                    startPos.z
-                );
-            }
-
-            return startPos;
+            return AerialSupportFlightPathUtility.FlightStart(target, map, supportType);
         }
 
         /// <summary>
@@ -338,92 +345,7 @@ namespace DMS_Legion.GroundSupport
         /// </summary>
         private IntVec3 GetEdgeCellByDirection(Map map, string? direction, IntVec3 target, AerialSupportTypeDef supportType)
         {
-            if (string.IsNullOrEmpty(direction))
-            {
-                return CellFinder.RandomEdgeCell(map);
-            }
-
-            // 此时direction一定不为null，使用非空断言
-            string directionLower = direction!.ToLower();
-            IntVec3 mapSize = map.Size;
-            int margin = 5; // 边缘距离，避免太靠近角落
-
-            switch (directionLower)
-            {
-                case "north":
-                    // 从北边（z最大）进入；preferNorthEntry 为 true 时起点 X 与选点相同，呈垂直路线
-                    int northX = supportType.preferNorthEntry
-                        ? Mathf.Clamp(target.x, margin, mapSize.x - margin)
-                        : Rand.Range(margin, mapSize.x - margin);
-                    return new IntVec3(northX, 0, mapSize.z - 1);
-
-                case "south":
-                    // 从南边（z最小）进入；preferNorthEntry 为 true 时起点 X 与选点相同，呈垂直路线
-                    int southX = supportType.preferNorthEntry
-                        ? Mathf.Clamp(target.x, margin, mapSize.x - margin)
-                        : Rand.Range(margin, mapSize.x - margin);
-                    return new IntVec3(southX, 0, 0);
-
-                case "east":
-                    // 从东边（x最大）进入
-                    if (supportType.preferNorthEntry)
-                    {
-                        // 优先选择目标点北边的位置（z坐标 > target.z）
-                        int minZ = Mathf.Max(margin, target.z + 1);
-                        int maxZ = mapSize.z - margin;
-                        if (minZ >= maxZ)
-                        {
-                            // 如果目标点太靠北，使用全范围
-                            minZ = margin;
-                        }
-                        return new IntVec3(
-                            mapSize.x - 1,
-                            0,
-                            Rand.Range(minZ, maxZ)
-                        );
-                    }
-                    else
-                    {
-                        // 正常随机选择
-                        return new IntVec3(
-                            mapSize.x - 1,
-                            0,
-                            Rand.Range(margin, mapSize.z - margin)
-                        );
-                    }
-
-                case "west":
-                    // 从西边（x最小）进入
-                    if (supportType.preferNorthEntry)
-                    {
-                        // 优先选择目标点北边的位置（z坐标 > target.z）
-                        int minZ = Mathf.Max(margin, target.z + 1);
-                        int maxZ = mapSize.z - margin;
-                        if (minZ >= maxZ)
-                        {
-                            // 如果目标点太靠北，使用全范围
-                            minZ = margin;
-                        }
-                        return new IntVec3(
-                            0,
-                            0,
-                            Rand.Range(minZ, maxZ)
-                        );
-                    }
-                    else
-                    {
-                        // 正常随机选择
-                        return new IntVec3(
-                            0,
-                            0,
-                            Rand.Range(margin, mapSize.z - margin)
-                        );
-                    }
-
-                default:
-                    Log.Warning($"[DMS_Legion] 未知的起始方向: {direction}，使用随机边缘");
-                    return CellFinder.RandomEdgeCell(map);
-            }
+            return AerialSupportFlightPathUtility.FlightStart(target, map, supportType);
         }
 
         /// <summary>
@@ -431,244 +353,7 @@ namespace DMS_Legion.GroundSupport
         /// </summary>
         private (IntVec3 start, IntVec3 end) CalculateLineBoundaryIntersections(IntVec3 point1, IntVec3 point2)
         {
-            Map map = this.map;
-            IntVec3 mapSize = new IntVec3(map.Size.x, 0, map.Size.z);
-
-            // 计算线段的方向向量
-            Vector3 direction = (point2 - point1).ToVector3().normalized;
-
-            // 地图边界：左下角(0,0)，右上角(mapSize.x, mapSize.z)
-            float minX = 0, maxX = mapSize.x - 1;
-            float minZ = 0, maxZ = mapSize.z - 1;
-
-            Vector3 start = point1.ToVector3();
-            Vector3 end = point2.ToVector3();
-
-            List<Vector3> intersections = new List<Vector3>();
-
-            // 计算与四条边的交点
-            // 左边 (x = minX)
-            if (Mathf.Abs(direction.x) > 0.001f)
-            {
-                float t = (minX - start.x) / direction.x;
-                Vector3 intersection = start + direction * t;
-                if (intersection.z >= minZ && intersection.z <= maxZ)
-                    intersections.Add(intersection);
-            }
-
-            // 右边 (x = maxX)
-            if (Mathf.Abs(direction.x) > 0.001f)
-            {
-                float t = (maxX - start.x) / direction.x;
-                Vector3 intersection = start + direction * t;
-                if (intersection.z >= minZ && intersection.z <= maxZ)
-                    intersections.Add(intersection);
-            }
-
-            // 下边 (z = minZ)
-            if (Mathf.Abs(direction.z) > 0.001f)
-            {
-                float t = (minZ - start.z) / direction.z;
-                Vector3 intersection = start + direction * t;
-                if (intersection.x >= minX && intersection.x <= maxX)
-                    intersections.Add(intersection);
-            }
-
-            // 上边 (z = maxZ)
-            if (Mathf.Abs(direction.z) > 0.001f)
-            {
-                float t = (maxZ - start.z) / direction.z;
-                Vector3 intersection = start + direction * t;
-                if (intersection.x >= minX && intersection.x <= maxX)
-                    intersections.Add(intersection);
-            }
-
-            // 应该找到2个交点（线段延长线与地图边界）
-            if (intersections.Count >= 2)
-            {
-                // 根据用户选择的线段方向确定飞机飞行方向
-                // 如果用户选择从point1到point2，飞机应该沿着这个方向飞行
-
-                // 计算用户线段的方向
-                Vector3 userDirection = (point2 - point1).ToVector3().normalized;
-
-                // 计算两个交点中哪个更接近point1（用户起点）
-                Vector3 point1Vec = point1.ToVector3();
-                intersections.Sort((a, b) => Vector3.Distance(a, point1Vec).CompareTo(Vector3.Distance(b, point1Vec)));
-
-                Vector3 closerPoint = intersections[0];  // 更接近用户起点的交点
-                Vector3 fartherPoint = intersections[1]; // 更远离用户起点的交点
-
-                // 确保交点在合理范围内（边界上或边界内）
-                IntVec3 closerCell = new IntVec3(
-                    Mathf.Clamp(Mathf.RoundToInt(closerPoint.x), 0, map.Size.x - 1),
-                    0,
-                    Mathf.Clamp(Mathf.RoundToInt(closerPoint.z), 0, map.Size.z - 1)
-                );
-                IntVec3 fartherCell = new IntVec3(
-                    Mathf.Clamp(Mathf.RoundToInt(fartherPoint.x), 0, map.Size.x - 1),
-                    0,
-                    Mathf.Clamp(Mathf.RoundToInt(fartherPoint.z), 0, map.Size.z - 1)
-                );
-
-                // 检查两个交点是否太接近（可能导致distance=0）
-                float cellDistance = Vector3.Distance(closerCell.ToVector3Shifted(), fartherCell.ToVector3Shifted());
-                if (cellDistance < 1.0f)
-                {
-                    // 如果两个交点太接近，使用用户选择的点并确保它们有足够距离
-                    IntVec3 safePoint1 = new IntVec3(
-                        Mathf.Clamp(point1.x, 0, map.Size.x - 1),
-                        0,
-                        Mathf.Clamp(point1.z, 0, map.Size.z - 1)
-                    );
-                    IntVec3 safePoint2 = new IntVec3(
-                        Mathf.Clamp(point2.x, 0, map.Size.x - 1),
-                        0,
-                        Mathf.Clamp(point2.z, 0, map.Size.z - 1)
-                    );
-                    
-                    // 如果两个点仍然太接近，扩展其中一个点
-                    float userDistance = Vector3.Distance(safePoint1.ToVector3Shifted(), safePoint2.ToVector3Shifted());
-                    if (userDistance < 1.0f)
-                    {
-                        // 沿着用户方向扩展safePoint2
-                        Vector3 extendDirection = userDirection;
-                        if (extendDirection == Vector3.zero || extendDirection.magnitude < 0.001f)
-                        {
-                            // 如果用户方向无效，使用默认方向（向右）
-                            extendDirection = Vector3.right;
-                        }
-                        
-                        safePoint2 = new IntVec3(
-                            Mathf.Clamp(safePoint1.x + Mathf.RoundToInt(extendDirection.x * 10), 0, map.Size.x - 1),
-                            0,
-                            Mathf.Clamp(safePoint1.z + Mathf.RoundToInt(extendDirection.z * 10), 0, map.Size.z - 1)
-                        );
-                    }
-                    
-                    return (safePoint1, safePoint2);
-                }
-
-                // 计算从每个交点到用户终点的向量
-                Vector3 toPoint2FromCloser = (point2 - closerCell).ToVector3();
-                Vector3 toPoint2FromFarther = (point2 - fartherCell).ToVector3();
-
-                // 根据用户方向，选择合适的起点和终点
-                // 如果从fartherPoint到point2的方向更接近用户方向，那么从fartherPoint出发
-                float dotCloser = Vector3.Dot(toPoint2FromCloser.normalized, userDirection);
-                float dotFarther = Vector3.Dot(toPoint2FromFarther.normalized, userDirection);
-
-                if (dotFarther > dotCloser)
-                {
-                    // 从远离的交点飞向接近的交点
-                    return (fartherCell, closerCell);
-                }
-                else
-                {
-                    // 从接近的交点飞向远离的交点
-                    return (closerCell, fartherCell);
-                }
-            }
-            else if (intersections.Count == 1)
-            {
-                // 如果只找到1个交点（线段一端在地图内，一端在地图外）
-                // 使用这个交点作为起点或终点，另一个点使用用户选择的点
-                IntVec3 intersectionCell = new IntVec3(
-                    Mathf.Clamp(Mathf.RoundToInt(intersections[0].x), 0, map.Size.x - 1),
-                    0,
-                    Mathf.Clamp(Mathf.RoundToInt(intersections[0].z), 0, map.Size.z - 1)
-                );
-                
-                // 判断用户选择的点哪个在地图内
-                bool point1InBounds = point1.x >= 0 && point1.x < map.Size.x && point1.z >= 0 && point1.z < map.Size.z;
-                bool point2InBounds = point2.x >= 0 && point2.x < map.Size.x && point2.z >= 0 && point2.z < map.Size.z;
-                
-                IntVec3 resultStart, resultEnd;
-                
-                if (point1InBounds && !point2InBounds)
-                {
-                    // point1在地图内，point2在地图外，从point1飞向边界交点
-                    resultStart = point1;
-                    resultEnd = intersectionCell;
-                }
-                else if (!point1InBounds && point2InBounds)
-                {
-                    // point1在地图外，point2在地图内，从边界交点飞向point2
-                    resultStart = intersectionCell;
-                    resultEnd = point2;
-                }
-                else
-                {
-                    // 两个点都在地图外或都在地图内，使用边界交点和用户起点
-                    resultStart = intersectionCell;
-                    resultEnd = point1;
-                }
-                
-                // 检查两个点是否太接近
-                float resultDistance = Vector3.Distance(resultStart.ToVector3Shifted(), resultEnd.ToVector3Shifted());
-                if (resultDistance < 1.0f)
-                {
-                    // 如果太接近，扩展resultEnd
-                    Vector3 extendDir = (point2 - point1).ToVector3();
-                    if (extendDir.magnitude < 0.001f)
-                    {
-                        extendDir = Vector3.right;
-                    }
-                    else
-                    {
-                        extendDir = extendDir.normalized;
-                    }
-                    
-                    resultEnd = new IntVec3(
-                        Mathf.Clamp(resultStart.x + Mathf.RoundToInt(extendDir.x * 10), 0, map.Size.x - 1),
-                        0,
-                        Mathf.Clamp(resultStart.z + Mathf.RoundToInt(extendDir.z * 10), 0, map.Size.z - 1)
-                    );
-                }
-                
-                return (resultStart, resultEnd);
-            }
-            else
-            {
-                // 如果找不到交点（线段完全在地图内或完全在地图外）
-                // 使用用户选择的点，但确保它们在地图范围内
-                IntVec3 safePoint1 = new IntVec3(
-                    Mathf.Clamp(point1.x, 0, map.Size.x - 1),
-                    0,
-                    Mathf.Clamp(point1.z, 0, map.Size.z - 1)
-                );
-                IntVec3 safePoint2 = new IntVec3(
-                    Mathf.Clamp(point2.x, 0, map.Size.x - 1),
-                    0,
-                    Mathf.Clamp(point2.z, 0, map.Size.z - 1)
-                );
-                
-                // 如果两个点相同或太接近，扩展其中一个点
-                float safeDistance = Vector3.Distance(safePoint1.ToVector3Shifted(), safePoint2.ToVector3Shifted());
-                if (safeDistance < 1.0f)
-                {
-                    // 计算用户方向
-                    Vector3 userDir = (point2 - point1).ToVector3();
-                    if (userDir.magnitude < 0.001f)
-                    {
-                        // 如果用户方向无效，使用默认方向（向右）
-                        userDir = Vector3.right;
-                    }
-                    else
-                    {
-                        userDir = userDir.normalized;
-                    }
-                    
-                    // 沿着用户方向扩展safePoint2
-                    safePoint2 = new IntVec3(
-                        Mathf.Clamp(safePoint1.x + Mathf.RoundToInt(userDir.x * 10), 0, map.Size.x - 1),
-                        0,
-                        Mathf.Clamp(safePoint1.z + Mathf.RoundToInt(userDir.z * 10), 0, map.Size.z - 1)
-                    );
-                }
-                
-                return (safePoint1, safePoint2);
-            }
+            return AerialSupportFlightPathUtility.LineBoundary(point1, point2, map.Size);
         }
 
         /// <summary>
@@ -676,26 +361,8 @@ namespace DMS_Legion.GroundSupport
         /// </summary>
         private List<IntVec3> CalculateEffectPointsOnUserLine(IntVec3 userStart, IntVec3 userEnd, AerialSupportTypeDef supportType)
         {
-            List<IntVec3> effectPoints = new List<IntVec3>();
-
-            // 根据组件配置决定效果点数量
-            var bombingProps = CompAerialSupportEffect_CustomLineBombing.GetBombingProps(supportType);
-            int numPoints = bombingProps?.explosionCount ?? 5;
-
-            // 在用户线段上均匀分布效果点
-            for (int i = 0; i < numPoints; i++)
-            {
-                float t = (float)i / (numPoints - 1); // 包括起点和终点
-                IntVec3 effectPoint = userStart + ((userEnd - userStart).ToVector3() * t).ToIntVec3();
-
-                // 确保在地图范围内
-                if (effectPoint.InBounds(map))
-                {
-                    effectPoints.Add(effectPoint);
-                }
-            }
-
-            return effectPoints;
+            return AerialSupportFlightPathUtility.PointsOnLine(userStart, userEnd,
+                CompAerialSupportEffect_CustomLineBombing.GetBombingProps(supportType)?.explosionCount ?? 5);
         }
 
         /// <summary>
@@ -912,7 +579,7 @@ namespace DMS_Legion.GroundSupport
     /// - 到达目标点时执行一次性效果
     /// - 支持尾气等视觉效果
     /// </summary>
-    public class AircraftFlight : IExposable
+    public class AircraftFlight : IExposable, IThingHolder
     {
         public Vector3 startPos;
         public Vector3 endPos;
@@ -922,6 +589,20 @@ namespace DMS_Legion.GroundSupport
         public AerialSupportTypeDef? supportType;
         public AerialSupportRenderer? renderer;
         public bool targetReached;
+        public int requestId;
+        public Pawn? instigator;
+        public string? sourceTag;
+
+        public void BindOwner(AerialSupportRenderer owner) => renderer = owner;
+        public IThingHolder? ParentHolder => renderer;
+        public ThingOwner GetDirectlyHeldThings() => null!;
+        public virtual void GetChildHolders(List<IThingHolder> children) { }
+        public virtual bool TryReleaseContents() => true;
+        public Vector3 FlightDirection => direction;
+        protected void AdvanceProgress()
+        {
+            progress += distance < 0.001f ? 1f : supportType!.FlightSpeedCellsPerTick / distance;
+        }
         protected bool soundPlayed;
         protected int startDrawFrame; // 开始绘制时的游戏帧数，用于计算实际经过的游戏时间
 
@@ -982,6 +663,9 @@ namespace DMS_Legion.GroundSupport
 
             // 保存支援类型定义
             Scribe_Defs.Look(ref supportType, "supportType");
+            Scribe_Values.Look(ref requestId, "requestId", 0);
+            Scribe_References.Look(ref instigator, "instigator");
+            Scribe_Values.Look(ref sourceTag, "sourceTag");
 
             // renderer引用将在首次Tick/Draw时通过延迟初始化设置
         }
@@ -1089,50 +773,29 @@ namespace DMS_Legion.GroundSupport
         /// </summary>
         public virtual bool Tick()
         {
-            // 延迟初始化renderer引用
-            if (renderer == null)
-            {
-                var currentMap = Find.CurrentMap;
-                if (currentMap == null)
-                {
-                    Log.Error("[DMS_Legion] 延迟初始化失败：CurrentMap为null");
-                    return true;
-                }
+            // 所属 MapComponent 在启动/读档后绑定，绝不从当前视图猜测地图。
+            if (renderer == null || supportType == null) return true;
 
-                renderer = currentMap.GetComponent<AerialSupportRenderer>();
-                if (renderer == null)
-                {
-                    Log.Error("[DMS_Legion] 延迟初始化失败：未找到AerialSupportRenderer");
-                    return true;
-                }
-            }
-
-            // 超时检查（1200游戏帧 ≈ 20秒）
-            if (startDrawFrame >= 0 && Time.frameCount - startDrawFrame > 1200)
-            {
-                Log.Warning("[DMS_Legion] 绘制超时，强制结束");
-                return true;
-            }
+            // 飞行由游戏 Tick 推进；渲染帧数随暂停、地图切换变化，不用于判定超时。
+            if (supportType.flightSpeed <= 0f || float.IsNaN(supportType.flightSpeed) ||
+                float.IsInfinity(supportType.flightSpeed)) return true;
 
             // 普通支援：直线飞行逻辑
-            // 每次tick前进
-            progress += supportType?.flightSpeed ?? 0f;
+            // 按固定的每 Tick 格数推进，同时保留航线进度供绘制和存档使用。
+            AdvanceProgress();
 
             // 检查是否到达目标点
             if (!targetReached)
             {
-                Vector3 currentPos = startPos + direction * distance * progress;
-                Vector3 targetPos2D = new Vector3(endPos.x, currentPos.y, endPos.z);
-
-                // 使用距离检查而不是progress >= 1f，更准确
-                if (supportType != null && Vector3.Distance(currentPos, targetPos2D) <= supportType.flightSpeed * distance)
+                if (progress >= 1f)
                 {
                     targetReached = true;
                     // 通知渲染器到达目标，触发效果
-                    renderer?.NotifyTargetReached(endPos.ToIntVec3(), supportType);
+                    renderer.NotifyTargetReached(endPos.ToIntVec3(), supportType);
                 }
             }
 
+            if (targetReached && (!supportType.continueDrawingAfterArrival || distance < 0.001f)) return true;
             // 生成尾气效果
             GenerateExhaust();
 
@@ -1215,6 +878,20 @@ namespace DMS_Legion.GroundSupport
             private IntVec3 targetPos;
             private Map? map;
             private int currentExplosionIndex;
+            private int effectIndex = -1;
+            private int nextExplosionTick = -1;
+
+            public void BindOwner(Map owner)
+            {
+                map = owner;
+                if (props == null && supportType?.effectComps != null)
+                {
+                    if (effectIndex >= 0 && effectIndex < supportType.effectComps.Count)
+                        props = supportType.effectComps[effectIndex] as CompProperties_AerialSupportEffect_Bombing;
+                    if (props == null)
+                        props = supportType.effectComps.Find(p => p is CompProperties_AerialSupportEffect_Bombing) as CompProperties_AerialSupportEffect_Bombing;
+                }
+            }
 
             // 无参数构造函数，用于序列化系统
             public BombingSequence()
@@ -1230,6 +907,7 @@ namespace DMS_Legion.GroundSupport
                 targetPos = target;
                 this.map = map;
                 currentExplosionIndex = 0;
+                effectIndex = type.effectComps.IndexOf(bombingProps);
             }
 
             /// <summary>
@@ -1255,7 +933,11 @@ namespace DMS_Legion.GroundSupport
                 Scribe_Collections.Look(ref explosionPositions, "explosionPositions", LookMode.Value);
 
                 // 保存属性和类型
+                // 旧 CompProperties 不是 IExposable，原版没有真正写入 props。
+                // 新参数支持 deep-save，旧档缺失时由 BindOwner 从 Def 恢复。
                 Scribe_Deep.Look(ref props, "props");
+                Scribe_Values.Look(ref effectIndex, "effectIndex", -1);
+                Scribe_Values.Look(ref nextExplosionTick, "nextExplosionTick", -1);
                 Scribe_Defs.Look(ref supportType, "supportType");
 
                 // 保存位置和状态
@@ -1270,27 +952,6 @@ namespace DMS_Legion.GroundSupport
         /// </summary>
         public bool Tick()
         {
-            // 延迟初始化：确保map引用正确设置
-            if (map == null)
-            {
-                var currentMap = Find.CurrentMap;
-                if (currentMap == null)
-                {
-                    Log.Error("[DMS_Legion] BombingSequence延迟初始化失败：CurrentMap为null");
-                    return true; // 初始化失败，结束轰炸序列
-                }
-
-                var aerialRenderer = currentMap.GetComponent<AerialSupportRenderer>();
-                if (aerialRenderer != null)
-                {
-                    map = aerialRenderer.map;
-                }
-                else
-                {
-                    Log.Error("[DMS_Legion] BombingSequence延迟初始化失败：未找到AerialSupportRenderer组件");
-                    return true; // 初始化失败，结束轰炸序列
-                }
-            }
 
             // 安全性检查：确保必要字段已初始化
             if (explosionPositions == null || props == null || map == null)
@@ -1299,11 +960,11 @@ namespace DMS_Legion.GroundSupport
                 return true; // 结束序列
             }
 
-            // 参考CataFlameBomb：每10 ticks检查一次是否产生爆炸
-            if (Find.TickManager.TicksGame % 10 == 0 && currentExplosionIndex < explosionPositions.Count)
+            // 依据配置的秒数计算 Tick 间隔；旧档缺少时间节点时直接继续剩余索引。
+            if (Find.TickManager.TicksGame >= nextExplosionTick && currentExplosionIndex < explosionPositions.Count)
             {
                 // 每次产生指定数量的爆炸（可通过XML配置）
-                int explosionsThisTick = Mathf.Min(props.explosionsPerTick, explosionPositions.Count - currentExplosionIndex);
+                int explosionsThisTick = Mathf.Min(Math.Max(1, props.explosionsPerTick), explosionPositions.Count - currentExplosionIndex);
 
                 for (int i = 0; i < explosionsThisTick; i++)
                 {
@@ -1311,6 +972,8 @@ namespace DMS_Legion.GroundSupport
                     CompAerialSupportEffect_Bombing.ExecuteSingleExplosion(explosionPos, map, props);
                     currentExplosionIndex++;
                 }
+                nextExplosionTick = Find.TickManager.TicksGame + Math.Max(1,
+                    Mathf.RoundToInt(props.explosionIntervalSeconds * 60f));
             }
 
 
@@ -1350,6 +1013,62 @@ namespace DMS_Legion.GroundSupport
         // 值：状态值（可以是任何类型）
         // 这样框架就不需要知道具体效果组件的实现细节，其他开发者可以自由添加新效果组件
         private Dictionary<string, object>? effectComponentStates;
+        private List<AerialSupportEffectState> effectStates = new List<AerialSupportEffectState>();
+        private Dictionary<string, object>? legacyStates;
+        private AerialSupportEffectState? currentEffectState;
+
+        public int ElapsedFlightTicks => flightTickCounter;
+        public AerialTroopDropState? TroopDropState
+        {
+            get
+            {
+                foreach (var state in effectStates)
+                    if (state.values.TryGetValue("troopDrop", out var value) && value is AerialTroopDropState drop)
+                        return drop;
+                return null;
+            }
+        }
+
+        internal void SetTroopDropState(CompProperties_AerialSupportEffect_TroopDrop props, AerialTroopDropState state)
+        {
+            SelectEffectState(supportType!.effectComps.IndexOf(props), props);
+            currentEffectState!.values["troopDrop"] = state;
+        }
+
+        internal void ExtendTroopDropPath(float margin)
+        {
+            startPos -= direction * margin;
+            endPos += direction * margin;
+            distance += margin * 2f;
+            CalculateUserLineProgressRange();
+        }
+
+        public override void GetChildHolders(List<IThingHolder> children)
+        {
+            foreach (var state in effectStates)
+                foreach (var value in state.values.Values)
+                    if (value is IThingHolder holder) children.Add(holder);
+        }
+
+        public override bool TryReleaseContents() => TroopDropState?.ReturnToWorld() ?? true;
+
+        private void SelectEffectState(int index, CompProperties props)
+        {
+            string identity = props.GetType().FullName ?? props.GetType().Name;
+            var state = effectStates.Find(item => item.effectIndex == index && item.propertiesType == identity);
+            if (state == null)
+            {
+                state = new AerialSupportEffectState { effectIndex = index, propertiesType = identity };
+                if (legacyStates != null)
+                    foreach (var pair in legacyStates)
+                        state.values[pair.Key] = pair.Value is List<IntVec3> cells
+                            ? new List<IntVec3>(cells) : pair.Value is HashSet<int> indices
+                            ? (object)new HashSet<int>(indices) : pair.Value;
+                effectStates.Add(state);
+            }
+            effectComponentStates = state.values;
+            currentEffectState = state;
+        }
 
         // 无参数构造函数，用于序列化系统
         public CustomLineFlight()
@@ -1457,6 +1176,16 @@ namespace DMS_Legion.GroundSupport
             Scribe_Values.Look(ref flightTickCounter, "flightTickCounter");
             Scribe_Values.Look(ref originalDistance, "originalDistance", 0f);
 
+            Scribe_Collections.Look(ref effectStates, "effectStates", LookMode.Deep);
+            if (Scribe.mode == LoadSaveMode.Saving)
+            {
+                // 继续写旧字段供兼容读取；独立字典避免旧读写逻辑修改新状态对象。
+                effectComponentStates = new Dictionary<string, object>();
+                foreach (var state in effectStates)
+                    foreach (var pair in state.values)
+                        if (!effectComponentStates.ContainsKey(pair.Key)) effectComponentStates[pair.Key] = pair.Value;
+            }
+
             // 序列化通用效果组件状态存储
             // 注意：Dictionary<string, object>的序列化比较复杂，这里使用简化方案：
             // 1. 只序列化支持的类型（List<IntVec3>, HashSet<int>, float, int）
@@ -1559,8 +1288,12 @@ namespace DMS_Legion.GroundSupport
                     effectComponentStates = new Dictionary<string, object>();
                 }
 
-                // 兜底恢复：重新初始化效果组件（效果组件会重新设置所需的状态）
+                legacyStates = effectStates == null || effectStates.Count == 0 ? effectComponentStates : null;
+                effectStates ??= new List<AerialSupportEffectState>();
+                effectStates.RemoveAll(state => state == null);
+                // 仅补齐缺失缓存。旧字典只在没有新状态节点时迁移。
                 InitializeEffectComponents();
+                legacyStates = null;
                 
                 // 如果originalDistance未加载，重新计算
                 if (originalDistance < 0.1f && userStartPoint != IntVec3.Zero && userEndPoint != IntVec3.Zero)
@@ -1604,12 +1337,12 @@ namespace DMS_Legion.GroundSupport
             }
 
             // 计算用户起点在飞行路径上的投影
-            Vector3 toUserStart = userStartPoint.ToVector3() - flightStart;
+            Vector3 toUserStart = userStartPoint.ToVector3Shifted() - flightStart;
             float projectionLength = Vector3.Dot(toUserStart, flightDirection);
             userLineStartProgress = Mathf.Clamp01(projectionLength / flightLength);
 
             // 计算用户终点在飞行路径上的投影
-            Vector3 toUserEnd = userEndPoint.ToVector3() - flightStart;
+            Vector3 toUserEnd = userEndPoint.ToVector3Shifted() - flightStart;
             projectionLength = Vector3.Dot(toUserEnd, flightDirection);
             userLineEndProgress = Mathf.Clamp01(projectionLength / flightLength);
 
@@ -1622,7 +1355,7 @@ namespace DMS_Legion.GroundSupport
             }
             
             // 保险机制：如果进度范围无效（起点和终点进度相同或非常接近），设置默认值
-            if (Mathf.Abs(userLineEndProgress - userLineStartProgress) < 0.01f)
+            if (Mathf.Abs(userLineEndProgress - userLineStartProgress) < 0.000001f)
             {
                 userLineStartProgress = 0.2f;
                 userLineEndProgress = 0.8f;
@@ -1636,21 +1369,23 @@ namespace DMS_Legion.GroundSupport
         {
             if (supportType?.effectComps != null)
             {
-                foreach (var compProps in supportType.effectComps)
+                for (int effectIndex = 0; effectIndex < supportType.effectComps.Count; effectIndex++)
                 {
+                    var compProps = supportType.effectComps[effectIndex];
+                    SelectEffectState(effectIndex, compProps);
                     try
                     {
                         Type compType = compProps.compClass;
                         if (compType == null) continue;
 
                         // 查找初始化方法（可选，不是所有效果组件都需要）
-                        MethodInfo initMethod = compType.GetMethod("InitializeExplosionPositions",
+                        MethodInfo? initMethod = compType.GetMethod("InitializeExplosionPositions",
                             BindingFlags.Public | BindingFlags.Static,
                             null,
                             new Type[] { typeof(IntVec3), typeof(IntVec3), compProps.GetType(), typeof(List<IntVec3>).MakeByRefType() },
                             null);
 
-                        if (initMethod != null)
+                        if (initMethod != null && !effectComponentStates!.ContainsKey("cachedExplosionPositions"))
                         {
                             // 调用初始化方法
                             List<IntVec3> explosionPositions = new List<IntVec3>();
@@ -1675,7 +1410,7 @@ namespace DMS_Legion.GroundSupport
         /// <summary>
         /// 渲染飞机（CustomLineFlight版本）
         /// </summary>
-        public new void Draw()
+        public override void Draw()
         {
             // 安全性检查：确保renderer已初始化
             if (renderer == null)
@@ -1689,6 +1424,19 @@ namespace DMS_Legion.GroundSupport
             {
                 // 计算当前绘制位置
                 Vector3 currentPos = startPos + direction * distance * progress;
+                currentPos.y = AltitudeLayer.MetaOverlays.AltitudeFor();
+
+                // 近地运输机的视觉高度与下降载体共用；原有支援仍使用原位置。
+                var troopDrop = TroopDropState;
+                if (troopDrop != null)
+                {
+                    Vector3 shadowPos = currentPos;
+                    shadowPos.y = AltitudeLayer.Shadows.AltitudeFor();
+                    var shadow = MaterialPool.MatFrom(supportType.aircraftTexturePath, ShaderDatabase.Transparent,
+                        new Color(0f, 0f, 0f, 0.22f));
+                    GenDraw.DrawQuad(shadow, shadowPos, Quaternion.LookRotation(direction), supportType.drawSize, null);
+                    currentPos += Vector3.forward * troopDrop.Height;
+                }
 
                 // 计算朝向（飞行方向）
                 // 保险机制：如果direction为零向量，使用默认方向
@@ -1714,34 +1462,16 @@ namespace DMS_Legion.GroundSupport
         /// </summary>
         public override bool Tick()
         {
-            // 延迟初始化renderer引用
-            if (renderer == null)
-            {
-                var currentMap = Find.CurrentMap;
-                if (currentMap == null)
-                {
-                    Log.Error("[DMS_Legion] 延迟初始化失败：CurrentMap为null");
-                    return true;
-                }
+            // 所属 MapComponent 在启动/读档后绑定，绝不从当前视图猜测地图。
+            if (renderer == null || supportType == null) return true;
 
-                renderer = currentMap.GetComponent<AerialSupportRenderer>();
-                if (renderer == null)
-                {
-                    Log.Error("[DMS_Legion] 延迟初始化失败：未找到AerialSupportRenderer");
-                    return true;
-                }
-            }
-
-            // 超时检查（1200游戏帧 ≈ 20秒）
-            if (startDrawFrame >= 0 && Time.frameCount - startDrawFrame > 1200)
-            {
-                Log.Warning("[DMS_Legion] 绘制超时，强制结束");
-                return true;
-            }
+            // 飞行由游戏 Tick 推进；渲染帧数随暂停、地图切换变化，不用于判定超时。
+            if (supportType.flightSpeed <= 0f || float.IsNaN(supportType.flightSpeed) ||
+                float.IsInfinity(supportType.flightSpeed)) return true;
 
             // 自定义直线支援：直线飞行 + 连续轰炸
             flightTickCounter++;
-            progress += supportType?.flightSpeed ?? 0f;
+            AdvanceProgress();
 
             // 通知效果组件当前飞行状态（通过反射动态调用）
             // 效果组件会直接创建和发射Projectile，由RimWorld引擎自动管理
@@ -1750,15 +1480,13 @@ namespace DMS_Legion.GroundSupport
             // 检查是否到达目标点
             if (!targetReached)
             {
-                Vector3 currentPos = startPos + direction * distance * progress;
-                Vector3 targetPos2D = new Vector3(endPos.x, currentPos.y, endPos.z);
-
-                if (supportType != null && Vector3.Distance(currentPos, targetPos2D) <= supportType.flightSpeed * distance)
+                if (progress >= 1f)
                 {
                     targetReached = true;
                 }
             }
 
+            if (targetReached && (!supportType.continueDrawingAfterArrival || distance < 0.001f)) return true;
             // 生成尾气效果
             GenerateExhaust();
 
@@ -1767,8 +1495,9 @@ namespace DMS_Legion.GroundSupport
             if (renderer?.map is Map map)
             {
                 // 检查当前位置是否在地图范围外
-                if (currentPosCheck.x < -0.5f || currentPosCheck.x > map.Size.x - 0.5f ||
-                    currentPosCheck.z < -0.5f || currentPosCheck.z > map.Size.z - 0.5f)
+                float margin = TroopDropState == null ? 0f : supportType.drawSize + 1f;
+                if (currentPosCheck.x < -0.5f - margin || currentPosCheck.x > map.Size.x - 0.5f + margin ||
+                    currentPosCheck.z < -0.5f - margin || currentPosCheck.z > map.Size.z - 0.5f + margin)
                 {
                     return true;
                 }
@@ -1809,6 +1538,7 @@ namespace DMS_Legion.GroundSupport
 
         // 静态缓存：所有 CustomLineFlight 实例共享，避免重复查找
         private static Dictionary<Type, MethodInfo> cachedUpdateMethods = new Dictionary<Type, MethodInfo>();
+        private static Dictionary<Type, ParameterInfo[]> cachedUpdateParameters = new Dictionary<Type, ParameterInfo[]>();
 
         /// <summary>
         /// 通知效果组件当前飞行状态（通过反射动态调用）
@@ -1817,8 +1547,10 @@ namespace DMS_Legion.GroundSupport
         {
             if (supportType?.effectComps != null && renderer?.map != null)
             {
-                foreach (var compProps in supportType.effectComps)
+                for (int effectIndex = 0; effectIndex < supportType.effectComps.Count; effectIndex++)
                 {
+                    var compProps = supportType.effectComps[effectIndex];
+                    SelectEffectState(effectIndex, compProps);
                     try
                     {
                         // 通过反射动态查找并调用效果组件的 UpdateDuringFlight 静态方法
@@ -1831,7 +1563,7 @@ namespace DMS_Legion.GroundSupport
 
                         // 性能优化：使用缓存避免重复查找 MethodInfo
                         // 首次调用：查找并缓存，后续调用：直接使用缓存
-                        if (!cachedUpdateMethods.TryGetValue(compType, out MethodInfo updateMethod))
+                        if (!cachedUpdateMethods.TryGetValue(compType, out MethodInfo? updateMethod))
                         {
                             // 首次查找：查找 UpdateDuringFlight 静态方法
                             updateMethod = compType.GetMethod("UpdateDuringFlight",
@@ -1848,25 +1580,25 @@ namespace DMS_Legion.GroundSupport
                         }
 
                         // 获取方法参数信息，动态构建参数数组
-                        ParameterInfo[] parameters = updateMethod.GetParameters();
+                        if (!cachedUpdateParameters.TryGetValue(compType, out var parameters))
+                            cachedUpdateParameters[compType] = parameters = updateMethod.GetParameters();
                         object[] methodArgs = BuildMethodArguments(parameters, compProps, progress,
                             startProgress, endProgress);
 
-                        // 调用静态方法（使用缓存的 MethodInfo，性能接近直接调用）
+                        // 复用方法、参数描述和参数数组，保留已有静态扩展接口。
                         updateMethod.Invoke(null, methodArgs);
 
                         // 处理ref参数：将修改后的值写回状态字段
                         for (int i = 0; i < parameters.Length; i++)
                         {
                             var param = parameters[i];
-                            if (param.ParameterType.IsByRef)
+                            if (param.ParameterType.IsByRef && param.Name is string fieldName)
                             {
                                 // 从参数数组中提取修改后的值
                                 object modifiedValue = methodArgs[i];
                                 
                                 // 写回状态值到通用状态字典
-                                Type actualType = param.ParameterType.GetElementType();
-                                SetStateValue(param.Name, modifiedValue);
+                                SetStateValue(fieldName, modifiedValue);
                             }
                         }
                     }
@@ -1884,13 +1616,15 @@ namespace DMS_Legion.GroundSupport
         private object[] BuildMethodArguments(ParameterInfo[] parameters, CompProperties compProps,
             float progress, float startProgress, float endProgress)
         {
-            List<object> args = new List<object>();
+            object[] args = currentEffectState!.arguments ??= new object[parameters.Length];
+            int argumentIndex = 0;
 
             foreach (var param in parameters)
             {
                 object? argValue = null;
                 bool isRefParam = param.ParameterType.IsByRef;
-                Type actualType = isRefParam ? param.ParameterType.GetElementType() : param.ParameterType;
+                Type? actualType = isRefParam ? param.ParameterType.GetElementType() : param.ParameterType;
+                string paramName = param.Name ?? throw new InvalidOperationException("效果组件参数缺少名称");
 
                 // 匹配标准参数
                 if (actualType == typeof(CustomLineFlight))
@@ -1924,29 +1658,29 @@ namespace DMS_Legion.GroundSupport
                 // 匹配状态字段（ref参数）
                 else if (isRefParam && actualType == typeof(List<IntVec3>))
                 {
-                    argValue = GetStateField<List<IntVec3>>(param.Name);
+                    argValue = GetStateField<List<IntVec3>>(paramName);
                     // 如果状态字段为null，创建默认值
                     if (argValue == null)
                     {
                         argValue = new List<IntVec3>();
-                        SetStateField(param.Name, argValue);
+                        SetStateField(paramName, argValue);
                     }
                 }
                 else if (isRefParam && actualType == typeof(HashSet<int>))
                 {
-                    argValue = GetStateField<HashSet<int>>(param.Name);
+                    argValue = GetStateField<HashSet<int>>(paramName);
                     // 如果状态字段为null，创建默认值
                     if (argValue == null)
                     {
                         argValue = new HashSet<int>();
-                        SetStateField(param.Name, argValue);
+                        SetStateField(paramName, argValue);
                     }
                 }
                 // 匹配值类型状态字段（float, int等）
                 else if (isRefParam && actualType != null && actualType.IsValueType)
                 {
                     // 从通用状态字典中获取
-                    argValue = GetStateValue(param.Name, actualType);
+                    argValue = GetStateValue(paramName, actualType);
                     if (argValue == null)
                     {
                         // 如果不存在，创建默认值
@@ -1955,7 +1689,7 @@ namespace DMS_Legion.GroundSupport
                             argValue = Activator.CreateInstance(actualType);
                             if (argValue != null)
                             {
-                                SetStateValue(param.Name, argValue);
+                                SetStateValue(paramName, argValue);
                             }
                         }
                         catch
@@ -1992,10 +1726,10 @@ namespace DMS_Legion.GroundSupport
                 }
 
                 // 添加参数值（argValue可能为null，但这是反射调用所允许的）
-                args.Add(argValue!); // 使用null-forgiving operator，因为我们已经在上面处理了null情况
+                args[argumentIndex++] = argValue!; // 使用null-forgiving operator，因为我们已经在上面处理了null情况
             }
 
-            return args.ToArray();
+            return args;
         }
 
         /// <summary>
@@ -2100,8 +1834,8 @@ namespace DMS_Legion.GroundSupport
         {
             targetPoints = new List<IntVec3>(points);
             currentTargetIndex = 0;
-            startTicksGame = Find.TickManager.TicksGame;
-            nextTargetTicksGame = startTicksGame + supportType.selectionIntervalFrames;
+            startTicksGame = -1;
+            nextTargetTicksGame = -1;
 
             if (targetPoints.Count == 0)
             {
@@ -2116,32 +1850,19 @@ namespace DMS_Legion.GroundSupport
         /// </summary>
         public override bool Tick()
         {
-            // 延迟初始化renderer引用
-            if (renderer == null)
-            {
-                var currentMap = Find.CurrentMap;
-                if (currentMap == null)
-                {
-                    Log.Error("[DMS_Legion] 延迟初始化失败：CurrentMap为null");
-                    return true;
-                }
+            // 所属 MapComponent 在启动/读档后绑定，绝不从当前视图猜测地图。
+            if (renderer == null || supportType == null) return true;
 
-                renderer = currentMap.GetComponent<AerialSupportRenderer>();
-                if (renderer == null)
-                {
-                    Log.Error("[DMS_Legion] 延迟初始化失败：未找到AerialSupportRenderer");
-                    return true;
-                }
-            }
-
-            // 超时检查（1200游戏帧 ≈ 20秒）
-            if (startDrawFrame >= 0 && Time.frameCount - startDrawFrame > 1200)
-            {
-                Log.Warning("[DMS_Legion] 绘制超时，强制结束");
-                return true;
-            }
+            // 飞行由游戏 Tick 推进；渲染帧数随暂停、地图切换变化，不用于判定超时。
+            if (supportType.flightSpeed <= 0f || float.IsNaN(supportType.flightSpeed) ||
+                float.IsInfinity(supportType.flightSpeed)) return true;
 
             int currentTicksGame = Find.TickManager.TicksGame;
+            if (startTicksGame < 0)
+            {
+                startTicksGame = currentTicksGame;
+                nextTargetTicksGame = currentTicksGame + Math.Max(0, supportType.selectionIntervalFrames);
+            }
 
             // 启动新的飞行实例（按时间间隔）
             if (currentTargetIndex < targetPoints.Count && currentTicksGame >= nextTargetTicksGame)
@@ -2173,7 +1894,8 @@ namespace DMS_Legion.GroundSupport
             // 需要计算从地图边缘到目标点的飞行路径
             IntVec3 flightStart = renderer.CalculateFlightStartPosition(currentTarget, renderer.map, supportType);
 
-            AircraftFlight newFlight = new AircraftFlight(flightStart, currentTarget, supportType, renderer);
+            AircraftFlight newFlight = new AircraftFlight(flightStart, currentTarget, supportType, renderer)
+            { requestId = requestId, instigator = instigator, sourceTag = sourceTag };
 
             // 将新飞行实例添加到渲染器的全局飞行列表中
             if (renderer != null)

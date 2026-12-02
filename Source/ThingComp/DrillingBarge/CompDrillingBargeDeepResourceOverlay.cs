@@ -5,6 +5,7 @@
 // ============================================================================
 
 using RimWorld;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Verse;
@@ -16,6 +17,9 @@ namespace DMS_Legion
     /// </summary>
     public class CompDrillingBargeDeepResourceOverlay : ThingComp
     {
+        private static ThingDef? _cachedDrillingBargeDef;
+        private static CompProperties_DrillingBargeDeepResourceOverlay? _cachedExclusionProps;
+
         public CompProperties_DrillingBargeDeepResourceOverlay Props =>
             (CompProperties_DrillingBargeDeepResourceOverlay)props;
 
@@ -33,15 +37,26 @@ namespace DMS_Legion
         {
             if (resourceDef == null)
                 return false;
-            ThingDef? drillingBargeDef = DefDatabase<ThingDef>.GetNamedSilentFail("DMSL_Mech_DrillingBarge");
-            if (drillingBargeDef?.comps == null)
-                return false;
-            for (int i = 0; i < drillingBargeDef.comps.Count; i++)
+
+            ThingDef? drillingBargeDef = DrillingBargeDeepResourceDefOf.DMSL_Mech_DrillingBarge;
+            if (!ReferenceEquals(_cachedDrillingBargeDef, drillingBargeDef))
             {
-                if (drillingBargeDef.comps[i] is CompProperties_DrillingBargeDeepResourceOverlay overlayProps)
-                    return overlayProps.excludedDeepResourceDefNames.Contains(resourceDef.defName);
+                // Def 重载后引用会重新绑定，只在引用改变时定位首个配置。
+                _cachedDrillingBargeDef = drillingBargeDef;
+                _cachedExclusionProps = drillingBargeDef?.comps == null ? null
+                    : drillingBargeDef.GetCompProperties<CompProperties_DrillingBargeDeepResourceOverlay>();
             }
-            return false;
+
+            return _cachedExclusionProps?.IsExcluded(resourceDef.defName) == true;
+        }
+
+        internal static void InvalidateExclusionCache(ThingDef parentDef)
+        {
+            if (ReferenceEquals(_cachedDrillingBargeDef, parentDef))
+            {
+                _cachedDrillingBargeDef = null;
+                _cachedExclusionProps = null;
+            }
         }
     }
 
@@ -51,6 +66,8 @@ namespace DMS_Legion
         /// 需从深钻目标中排除的矿物 defName（在驳机种族 XML 的 comps 中配置）。
         /// </summary>
         public List<string> excludedDeepResourceDefNames = new List<string>();
+
+        private HashSet<string>? _excludedDeepResourceDefNameSet;
 
         public CompProperties_DrillingBargeDeepResourceOverlay()
         {
@@ -65,6 +82,25 @@ namespace DMS_Legion
                 .Where(defName => !string.IsNullOrWhiteSpace(defName))
                 .Distinct()
                 .ToList();
+            _excludedDeepResourceDefNameSet = null;
+            CompDrillingBargeDeepResourceOverlay.InvalidateExclusionCache(parentDef);
+        }
+
+        internal bool IsExcluded(string resourceDefName)
+        {
+            _excludedDeepResourceDefNameSet ??= new HashSet<string>(excludedDeepResourceDefNames, StringComparer.Ordinal);
+            return _excludedDeepResourceDefNameSet.Contains(resourceDefName);
+        }
+    }
+
+    [DefOf]
+    internal static class DrillingBargeDeepResourceDefOf
+    {
+        public static ThingDef DMSL_Mech_DrillingBarge = null!;
+
+        static DrillingBargeDeepResourceDefOf()
+        {
+            DefOfHelper.EnsureInitializedInCtor(typeof(DrillingBargeDeepResourceDefOf));
         }
     }
 }

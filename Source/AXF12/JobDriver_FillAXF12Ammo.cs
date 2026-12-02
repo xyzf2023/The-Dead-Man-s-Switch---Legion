@@ -37,6 +37,7 @@ namespace DMS_Legion.AXF12
             this.FailOn(() => ReserveComp == null || ReserveComp.AmountToAutofill <= 0);
 
             Toil loopStart = Toils_General.Label();
+            Toil done = Toils_General.Label();
 
             yield return loopStart;
             yield return Toils_Reserve.Reserve(TargetIndex.B);
@@ -54,7 +55,9 @@ namespace DMS_Legion.AXF12
                 Thing? ammo = job.GetTarget(TargetIndex.B).Thing;
                 if (ammo == null || !ammo.Spawned)
                     return;
-                int toTake = job.count > 0 ? Mathf.Min(job.count, ammo.stackCount) : ammo.stackCount;
+                int toTake = Mathf.Min(ammo.stackCount, ReserveComp?.AmountToAutofill ?? 0);
+                if (job.count > 0)
+                    toTake = Mathf.Min(toTake, job.count);
                 if (toTake <= 0)
                     return;
                 int taken = pawn.carryTracker.TryStartCarry(ammo, toTake);
@@ -100,8 +103,11 @@ namespace DMS_Legion.AXF12
             yield return Toils_Jump.JumpIf(loadOneStart, () =>
                 (pawn.carryTracker?.CarriedThing?.stackCount ?? 0) > 0 && (ReserveComp?.AmountToAutofill ?? 0) > 0);
 
+            // 提取会立即移除队首，必须先检查队列，再无条件处理已提取的最后一堆。
+            yield return Toils_Jump.JumpIf(done, () => job.GetTargetQueue(TargetIndex.B).NullOrEmpty());
             yield return Toils_JobTransforms.ExtractNextTargetFromQueue(TargetIndex.B);
-            yield return Toils_Jump.JumpIf(loopStart, () => !job.GetTargetQueue(TargetIndex.B).NullOrEmpty());
+            yield return Toils_Jump.Jump(loopStart);
+            yield return done;
         }
     }
 }

@@ -1,40 +1,29 @@
-// ============================================================================
-// 为 WorkGiver ShouldSkip 提供 O(1)“当前地图是否存在可钻深矿”查询，避免无矿时全图扫描。
-// 由 DeepResourceGrid_SetAt_Patch 在 SetAt 时维护 NonZeroCellCount；首次使用时按格初始化。
-// 若曾因读档/初始化顺序导致计数为 0 而实际有矿，则 HasAnyDeepResource 会在计数为 0 时重算一次（仅一次）。
-// ============================================================================
-
+using System;
+using System.Collections.Generic;
+using RimWorld;
 using Verse;
 
 namespace DMS_Legion
 {
-    /// <summary>
-    /// 按 Map 维护 deepResourceGrid 非零格数量，用于 O(1) HasAnyDeepResource 查询。
-    /// </summary>
-    public class DeepResourceGridTrackerComponent : MapComponent
+    /// <summary>按地图索引保存每个候选站位附近的非空矿格数。站位是否能派工由工作分配器实时判断。</summary>
+    public partial class DeepResourceGridTrackerComponent : MapComponent
     {
-        private int _nonZeroCellCount;
-
-        /// <summary>计数为 0 时已做过一次重算（防止误判“无矿”导致驳机不工作）。</summary>
-        private bool _hasReinitedWhenZero;
+        private readonly SortedDictionary<int, int> _coveringOreCounts = new();
+        private List<IntVec3>? _candidateCells;
+        private bool _initialized;
 
         public DeepResourceGridTrackerComponent(Map map) : base(map)
         {
         }
 
-        /// <summary>当前地图上 deepResourceGrid 中数量大于 0 的格子数。</summary>
-        public int NonZeroCellCount
+        public override void FinalizeInit()
         {
-            get => _nonZeroCellCount;
-            set => _nonZeroCellCount = value < 0 ? 0 : value;
+            // 读档会直接还原深矿网格，首次派工时再从完整网格建索引。
+            _initialized = false;
+            _coveringOreCounts.Clear();
+            _candidateCells = null;
         }
 
-        /// <summary>是否存在至少一格深矿（O(1)），仅供本类静态方法使用。</summary>
-        private bool HasAnyResource => _nonZeroCellCount > 0;
-
-        /// <summary>
-        /// 获取或创建该 Map 的追踪组件；若不存在则添加并做一次全图扫描初始化（仅首次）。
-        /// </summary>
         public static DeepResourceGridTrackerComponent? GetOrCreate(Map map)
         {
             if (map == null)
@@ -43,39 +32,78 @@ namespace DMS_Legion
             if (comp == null)
             {
                 comp = new DeepResourceGridTrackerComponent(map);
-                comp.InitFromGrid();
                 map.components.Add(comp);
             }
+            if (!comp._initialized && map.deepResourceGrid != null)
+                comp.InitFromGrid();
             return comp;
         }
 
-        /// <summary>当前地图是否存在任意可钻深矿（O(1)，无矿时避免全图扫描）。计数为 0 时会重算一次以防读档/初始化顺序导致误判。</summary>
         public static bool HasAnyDeepResource(Map map)
         {
-            var comp = GetOrCreate(map);
-            if (comp == null)
-                return false;
-            if (comp.HasAnyResource)
-                return true;
-            if (!comp._hasReinitedWhenZero)
-            {
-                comp._hasReinitedWhenZero = true;
-                comp.InitFromGrid();
-            }
-            return comp.HasAnyResource;
+            return GetOrCreate(map)?._coveringOreCounts.Count > 0;
         }
 
-        /// <summary>遍历当前地图 deepResourceGrid 一次，统计非零格数量。组件首次创建或“计数为 0 重算一次”时调用。</summary>
+        public static IReadOnlyList<IntVec3> GetPotentialDrillCells(Map map)
+        {
+            var comp = GetOrCreate(map);
+            if (comp == null || comp._coveringOreCounts.Count == 0)
+                return Array.Empty<IntVec3>();
+
+            if (comp._candidateCells == null)
+            {
+                // 与原全图枚举同序，确保等距时仍选中同一格。已交给派工的列表不再修改。
+                var cells = new List<IntVec3>(comp._coveringOreCounts.Count);
+                foreach (int index in comp._coveringOreCounts.Keys)
+                    cells.Add(map.cellIndices.IndexToCell(index));
+                comp._candidateCells = cells;
+            }
+            return comp._candidateCells;
+        }
+
         public void InitFromGrid()
         {
-            _nonZeroCellCount = 0;
+            _initialized = false;
+            _coveringOreCounts.Clear();
+            _candidateCells = null;
             if (map?.deepResourceGrid == null)
                 return;
-            CellIndices ci = map.cellIndices;
-            for (int i = 0; i < ci.NumGridCells; i++)
+
+            for (int i = 0; i < map.cellIndices.NumGridCells; i++)
             {
-                if (map.deepResourceGrid.CountAt(ci.IndexToCell(i)) > 0)
-                    _nonZeroCellCount++;
+                IntVec3 cell = map.cellIndices.IndexToCell(i);
+                if (map.deepResourceGrid.CountAt(cell) > 0)
+                    UpdateCoverage(cell, 1);
+            }
+            _initialized = true;
+        }
+
+        internal void NotifyCountChanged(IntVec3 oreCell, bool isNonZero)
+        {
+            if (_initialized)
+                UpdateCoverage(oreCell, isNonZero ? 1 : -1);
+        }
+
+        private void UpdateCoverage(IntVec3 oreCell, int delta)
+        {
+            for (int i = 0; i < DeepDrillUtility.NumCellsToScan; i++)
+            {
+                // 查矿时使用“站位 + 偏移”，反推能查到该矿的站位须减去同一偏移。
+                IntVec3 center = oreCell - GenRadial.RadialPattern[i];
+                if (!center.InBounds(map))
+                    continue;
+
+                int index = map.cellIndices.CellToIndex(center);
+                int before = delta > 0 ? _coveringOreCounts.GetValueOrDefault(index) : _coveringOreCounts[index];
+                int after = before + delta;
+                if (after == 0)
+                    _coveringOreCounts.Remove(index);
+                else
+                    _coveringOreCounts[index] = after;
+
+                // 重叠矿格增减时，只要站位仍受覆盖即可复用已发布的候选列表。
+                if (before == 0 || after == 0)
+                    _candidateCells = null;
             }
         }
     }

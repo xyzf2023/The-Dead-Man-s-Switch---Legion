@@ -15,9 +15,14 @@ namespace DMS_Legion.AXF12
         private CompLaunchable? cachedLaunchable;
         private CompTransporter? cachedTransporter;
 
-        // 自定义返航降落：是否启用 & 预设降落格
+        // 随船体穿过入场动画保存；只有实际落地或完成远行队交接后才清零。
+        public int FailedReturnLandingAttempts;
+        internal bool ReturnLandingInProgress;
+
+        // 自定义返航降落：是否启用、预设降落格及朝向。
         private bool useManualReturnLanding;
         private IntVec3 customReturnLandingCell = IntVec3.Invalid;
+        private Rot4 customReturnLandingRotation = Rot4.Invalid;
 
         // 轰炸模式：false=集束轰炸，true=多点轰炸
         private bool useMultiPointBombing;
@@ -301,11 +306,7 @@ namespace DMS_Legion.AXF12
                 return;
             }
 
-            TransportShipDef? shipDef = DefDatabase<TransportShipDef>.GetNamed(Props.transportShipDefName, false);
-            int maxLaunchDistance = shipDef?.maxLaunchDistance ?? -1;
             PlanetTile originTile = parent.Map.Parent.Tile;
-            var refuelable = parent.GetComp<CompRefuelable>();
-            int aircraftMax = maxLaunchDistance > 0 ? maxLaunchDistance : int.MaxValue;
 
             bool ChoseBombingWorldTarget(GlobalTargetInfo target)
             {
@@ -324,15 +325,10 @@ namespace DMS_Legion.AXF12
                     return false;
                 }
 
-                if (!TryGetReconFuelCost(launchable, originTile, tile, out float fuelCost))
+                AcceptanceReport flight = CheckRoundTrip(launchable, originTile, tile, out _);
+                if (!flight)
                 {
-                    Messages.Message("DMSL_AXF12_Message_NoFuelCost".Translate(), MessageTypeDefOf.RejectInput);
-                    return false;
-                }
-
-                if (refuelable != null && refuelable.Fuel < fuelCost)
-                {
-                    Messages.Message("DMSL_AXF12_Message_NoFuelNeed".Translate(fuelCost.ToString("F0")), MessageTypeDefOf.RejectInput);
+                    Messages.Message(flight.Reason, MessageTypeDefOf.RejectInput);
                     return false;
                 }
 
@@ -353,55 +349,7 @@ namespace DMS_Legion.AXF12
                 return true;
             }
 
-            TaggedString ExtraLabelGetter(GlobalTargetInfo target)
-            {
-                if (!target.IsValid || !target.Tile.Valid)
-                {
-                    return TaggedString.Empty;
-                }
-                PlanetTile tile = target.Tile;
-                int fuelBasedMax = GetFuelBasedMaxLaunchDistance(launchable, refuelable, tile.Layer);
-                int effectiveRange = Mathf.Min(fuelBasedMax, aircraftMax);
-                int distance = Find.WorldGrid.TraversalDistanceBetween(originTile, tile, true, int.MaxValue, true);
-                if (distance < 0)
-                {
-                    distance = 0;
-                }
-
-                if (distance > effectiveRange)
-                {
-                    return "DMSL_AXF12_Label_OutOfRange".Translate();
-                }
-                if (!IsValidBombingTarget(tile, out _))
-                {
-                    return "DMSL_AXF12_Label_BombNeedVision".Translate();
-                }
-                if (!TryGetReconFuelCost(launchable, originTile, tile, out float fuelCost))
-                {
-                    return TaggedString.Empty;
-                }
-                return "DMSL_AXF12_Label_BombFuel".Translate(fuelCost.ToString("F0"));
-            }
-
-            // 先跳转到世界地图，否则玩家仍停留在殖民地地图看不到选格
-            CameraJumper.TryJump(CameraJumper.GetWorldTarget(new GlobalTargetInfo(originTile)));
-            Find.WorldSelector.ClearSelection();
-            Find.WorldTargeter.BeginTargeting(
-                ChoseBombingWorldTarget,
-                true,
-                CompLaunchable.TargeterMouseAttachment,
-                true,
-                () =>
-                {
-                    if (maxLaunchDistance > 0)
-                    {
-                        GenDraw.DrawWorldRadiusRing(originTile, maxLaunchDistance, null);
-                    }
-                },
-                ExtraLabelGetter,
-                target => IsValidBombingTarget(target.Tile, out _),
-                (PlanetTile?)null,
-                true);
+            BeginMissionTargeting(launchable, originTile, ChoseBombingWorldTarget, bombing: true);
         }
 
         private static bool IsValidBombingTarget(PlanetTile tile, out string? reason)
@@ -620,7 +568,7 @@ namespace DMS_Legion.AXF12
         }
 
         /// <summary>
-        /// 奥德赛式返航降落选点：在当前地图上使用穿梭机建筑虚影（DrawShuttleGhost）+ ShuttleCanLandHere 校验，
+        /// 在当前地图预览返航机身与交互格，并按实际落地规则确认位置。
         /// 选点完成后执行 onConfirmed（例如再打开世界选点、发射等）。仅在“自定义降落点”开启时由侦察/拦截/轰炸入口调用。
         /// </summary>
         private void StartReturnLandingCellTargeterOdysseyStyle(Action onConfirmed)
@@ -639,17 +587,25 @@ namespace DMS_Legion.AXF12
             void OnCellConfirmed(LocalTargetInfo x)
             {
                 customReturnLandingCell = x.Cell;
+                customReturnLandingRotation = shuttleRotation[0];
                 onConfirmed();
             }
 
             void DrawGhost(LocalTargetInfo x)
             {
-                RoyalTitlePermitWorker_CallShuttle.DrawShuttleGhost(x, map, shuttleDef, shuttleRotation[0]);
+                if (!x.IsValid) return;
+                Rot4 rot = shuttleRotation[0];
+                Color color = AXF12LandingUtility.CanLandAt(x.Cell, map, shuttleDef, rot)
+                    ? Designator_Place.CanPlaceColor : Designator_Place.CannotPlaceColor;
+                GhostDrawer.DrawGhostThing(x.Cell, rot, shuttleDef, shuttleDef.graphic, color, AltitudeLayer.Blueprint);
+                Vector3 interaction = ThingUtility.InteractionCellWhenAt(shuttleDef, x.Cell, rot, map)
+                    .ToVector3ShiftedWithAltitude(AltitudeLayer.Blueprint);
+                Graphics.DrawMesh(MeshPool.plane10, interaction, Quaternion.identity, GenDraw.InteractionCellMaterial, 0);
             }
 
             bool Validator(LocalTargetInfo x)
             {
-                AcceptanceReport ar = RoyalTitlePermitWorker_CallShuttle.ShuttleCanLandHere(x, map, shuttleDef, shuttleRotation[0]);
+                AcceptanceReport ar = AXF12LandingUtility.ShuttleCanLandHere(x, map, shuttleDef, shuttleRotation[0]);
                 if (!ar.Accepted)
                 {
                     Messages.Message(ar.Reason, new LookTargets(parent), MessageTypeDefOf.RejectInput, historical: false);
@@ -740,22 +696,15 @@ namespace DMS_Legion.AXF12
             PlanetTile originTile = parent.Map.Parent.Tile;
             IntVec3 originCell = GetReturnOriginCell();
 
-            if (!TryGetReconFuelCost(launchable, originTile, targetTile, out float fuelCost))
+            AcceptanceReport flight = CheckRoundTrip(launchable, originTile, targetTile, out float fuelCost);
+            if (!flight)
             {
-                Messages.Message("DMSL_AXF12_Message_NoFuelCost".Translate(), MessageTypeDefOf.RejectInput);
-                return;
-            }
-
-            var refuelable = parent.GetComp<CompRefuelable>();
-            if (refuelable != null && refuelable.Fuel < fuelCost)
-            {
-                Messages.Message("DMSL_AXF12_Message_NoFuelNeed".Translate(fuelCost.ToString("F0")), MessageTypeDefOf.RejectInput);
+                Messages.Message(flight.Reason, MessageTypeDefOf.RejectInput);
                 return;
             }
 
             var ammoReserve = parent.GetComp<CompAXF12AmmoReserve>();
-            int consumed = ammoReserve?.ConsumeAmmo(bombCount) ?? 0;
-            if (consumed < bombCount)
+            if (bombCount <= 0 || (ammoReserve?.CurrentCount ?? 0) < bombCount)
             {
                 Messages.Message("DMSL_AXF12_BombNoAmmo".Translate(), MessageTypeDefOf.RejectInput);
                 return;
@@ -772,7 +721,8 @@ namespace DMS_Legion.AXF12
                     "DMSL_AerialSupport_AXF12Bombing_Once",
                     Props.transportShipDefName,
                     Props.worldObjectDefName,
-                    multiPointBombing: true);
+                    multiPointBombing: true,
+                    originRotation: GetReturnOriginRotation());
             }
             else
             {
@@ -783,7 +733,8 @@ namespace DMS_Legion.AXF12
                     targetCells[0],
                     supportTypeDefName,
                     Props.transportShipDefName,
-                    Props.worldObjectDefName);
+                    Props.worldObjectDefName,
+                    originRotation: GetReturnOriginRotation());
             }
 
             AXF12LaunchContext.CustomFuelCostActive = true;
@@ -804,6 +755,11 @@ namespace DMS_Legion.AXF12
             {
                 Messages.Message("DMSL_AXF12_Message_LaunchFailed".Translate(), MessageTypeDefOf.RejectInput);
             }
+            else
+            {
+                // 实际离地后才扣弹，原版拒绝起飞时保留航弹储备。
+                ammoReserve!.ConsumeAmmo(bombCount);
+            }
         }
 
         /// <summary> 是否存在任意地图的空袭倒计时（GetRemainingTicks() &gt; 0）。 </summary>
@@ -811,8 +767,7 @@ namespace DMS_Legion.AXF12
         {
             foreach (var map in Find.Maps)
             {
-                var comp = map?.GetComponent<AerialRaidPrePhaseComponent>();
-                if (comp != null && comp.GetRemainingTicks() > 0)
+                if (map != null && DMS_Legion.AerialRaid.AerialRaidCancellationUtility.HasCancelableRaid(map))
                     return true;
             }
             return false;
@@ -846,30 +801,27 @@ namespace DMS_Legion.AXF12
             IntVec3 originCell = GetReturnOriginCell();
             PlanetTile originTile = parent.Map.Parent.Tile;
 
-            AXF12LaunchContext.IsInterceptLaunch = true;
-            AXF12LaunchContext.OriginMap = parent.Map;
-            AXF12LaunchContext.OriginCell = originCell;
+            Map? targetMap = Find.Maps.FirstOrDefault(DMS_Legion.AerialRaid.AerialRaidCancellationUtility.HasCancelableRaid);
+            if (targetMap == null)
+            {
+                Messages.Message("DMSL_AXF12_InterceptNoTarget".Translate(), MessageTypeDefOf.RejectInput);
+                return;
+            }
+
             AXF12LaunchContext.AllowedDefName = parent.def.defName;
             AXF12LaunchContext.CustomFuelCostActive = true;
             AXF12LaunchContext.CustomFuelCost = 0f;
 
-            var returnAction = new TransportersArrivalAction_AXF12Return(originCell, Props.transportShipDefName);
+            var interceptAction = new TransportersArrivalAction_AXF12Intercept(parent.Map, originCell,
+                targetMap, Props.transportShipDefName, GetReturnOriginRotation());
             bool launched = false;
             try
             {
-                launched = TryLaunchWithArrivalAction(launchable, originTile, returnAction);
+                launched = TryLaunchWithArrivalAction(launchable, originTile, interceptAction);
             }
             finally
             {
-                if (!launched)
-                    AXF12LaunchContext.Reset();
-                else
-                {
-                    // 发射成功：仅重置燃料等；IsInterceptLaunch/OriginMap/OriginCell 保留，供飞机离图时 LeaveMap Patch 使用
-                    AXF12LaunchContext.CustomFuelCostActive = false;
-                    AXF12LaunchContext.CustomFuelCost = 0f;
-                    AXF12LaunchContext.AllowedDefName = null;
-                }
+                AXF12LaunchContext.Reset();
             }
             if (!launched)
                 Messages.Message("DMSL_AXF12_Message_LaunchFailed".Translate(), MessageTypeDefOf.RejectInput);
@@ -900,8 +852,6 @@ namespace DMS_Legion.AXF12
                 return;
             }
 
-            TransportShipDef? shipDef = DefDatabase<TransportShipDef>.GetNamed(Props.transportShipDefName, false);
-            int maxLaunchDistance = shipDef?.maxLaunchDistance ?? -1;
             PlanetTile originTile = parent.Map.Parent.Tile;
 
             bool ChoseWorldTarget(GlobalTargetInfo target)
@@ -926,16 +876,10 @@ namespace DMS_Legion.AXF12
                     return false;
                 }
 
-                if (!TryGetReconFuelCost(launchable, originTile, tile, out float fuelCost))
+                AcceptanceReport flight = CheckRoundTrip(launchable, originTile, tile, out _);
+                if (!flight)
                 {
-                    Messages.Message("DMSL_AXF12_Message_NoFuelCost".Translate(), MessageTypeDefOf.RejectInput);
-                    return false;
-                }
-
-                var refuelable = parent.GetComp<CompRefuelable>();
-                if (refuelable != null && refuelable.Fuel < fuelCost)
-                {
-                    Messages.Message("DMSL_AXF12_Message_NoFuelNeed".Translate(fuelCost.ToString("F0")), MessageTypeDefOf.RejectInput);
+                    Messages.Message(flight.Reason, MessageTypeDefOf.RejectInput);
                     return false;
                 }
 
@@ -947,7 +891,7 @@ namespace DMS_Legion.AXF12
                     TaggedString text = "DMSL_AXF12_ReconAirspaceConfirmText".Translate();
                     void OnConfirm()
                     {
-                        LaunchTo(tile, originTile);
+                        LaunchTo(tile);
                         Find.WorldTargeter.StopTargeting();
                     }
                     void OnCancel()
@@ -958,83 +902,61 @@ namespace DMS_Legion.AXF12
                     return false;
                 }
 
-                LaunchTo(tile, originTile);
+                LaunchTo(tile);
                 Find.WorldTargeter.StopTargeting();
                 return true;
             }
 
-            var refuelable = parent.GetComp<CompRefuelable>();
-            int aircraftMax = maxLaunchDistance > 0 ? maxLaunchDistance : int.MaxValue;
+            BeginMissionTargeting(launchable, originTile, ChoseWorldTarget, bombing: false);
+        }
 
+        private void BeginMissionTargeting(CompLaunchable launchable, PlanetTile originTile,
+            Func<GlobalTargetInfo, bool> choseTarget, bool bombing)
+        {
+            bool IsMissionTarget(PlanetTile tile) => bombing
+                ? IsValidBombingTarget(tile, out _)
+                : IsValidReconTarget(tile, out _);
+
+            // 悬停同一目标时复用报价，点击和实际起飞始终重新核对航线与油量。
+            PlanetTile quotedTile = PlanetTile.Invalid;
+            float quotedFuel = 0f;
+            TaggedString label = TaggedString.Empty;
             TaggedString ExtraLabelGetter(GlobalTargetInfo target)
             {
                 if (!target.IsValid || !target.Tile.Valid)
-                {
                     return TaggedString.Empty;
-                }
-                PlanetTile tile = target.Tile;
-                int fuelBasedMax = GetFuelBasedMaxLaunchDistance(launchable, refuelable, tile.Layer);
-                int effectiveRange = Mathf.Min(fuelBasedMax, aircraftMax);
-                int distance = Find.WorldGrid.TraversalDistanceBetween(originTile, tile, true, int.MaxValue, true);
-                if (distance < 0)
-                {
-                    distance = 0;
-                }
+                if (!IsMissionTarget(target.Tile))
+                    return (bombing ? "DMSL_AXF12_Label_BombNeedVision" : "DMSL_AXF12_Label_NoReconValue").Translate();
 
-                if (distance > effectiveRange)
+                float fuel = launchable.Refuelable?.Fuel ?? 0f;
+                if (target.Tile != quotedTile || fuel != quotedFuel)
                 {
-                    return "DMSL_AXF12_Label_OutOfRange".Translate();
+                    quotedTile = target.Tile;
+                    quotedFuel = fuel;
+                    AcceptanceReport flight = CheckRoundTrip(launchable, originTile, target.Tile, out float cost);
+                    label = flight.Accepted
+                        ? (bombing ? "DMSL_AXF12_Label_BombFuel" : "DMSL_AXF12_Label_ReconFuel").Translate(cost.ToString("0.##"))
+                        : (TaggedString)flight.Reason;
                 }
-                if (!IsValidReconTarget(tile, out _))
+                return label;
+            }
+
+            void DrawRange()
+            {
+                PlanetLayer layer = PlanetLayer.Selected;
+                PlanetTile center = layer == originTile.Layer ? originTile : Find.WorldTargeter.ClosestLayerTile;
+                if (center.Valid && center.Layer == layer && launchable.Refuelable != null)
                 {
-                    return "DMSL_AXF12_Label_NoReconValue".Translate();
+                    int maxDistance = GetMaxLegDistance(launchable, layer);
+                    if (maxDistance < int.MaxValue)
+                        GenDraw.DrawWorldRadiusRing(center, maxDistance, null);
                 }
-                if (!TryGetReconFuelCost(launchable, originTile, tile, out float fuelCost))
-                {
-                    return TaggedString.Empty;
-                }
-                return "DMSL_AXF12_Label_ReconFuel".Translate(fuelCost.ToString("F0"));
             }
 
             CameraJumper.TryJump(CameraJumper.GetWorldTarget(new GlobalTargetInfo(originTile)));
             Find.WorldSelector.ClearSelection();
-            Find.WorldTargeter.BeginTargeting(
-                ChoseWorldTarget,
-                true,
-                CompLaunchable.TargeterMouseAttachment,
-                true,
-                () =>
-                {
-                    if (maxLaunchDistance > 0)
-                    {
-                        GenDraw.DrawWorldRadiusRing(originTile, maxLaunchDistance, null);
-                    }
-                },
-                ExtraLabelGetter,
-                target => IsValidReconTarget(target.Tile, out _),
-                (PlanetTile?)null,
-                true);
-        }
-
-        /// <summary>
-        /// 当前燃料支持的飞行距离（格数）。不考虑 fixedLaunchDistanceMax 上限，仅按燃料与每格消耗计算。
-        /// </summary>
-        private static int GetFuelBasedMaxLaunchDistance(CompLaunchable launchable, CompRefuelable? refuelable, PlanetLayer layer)
-        {
-            if (launchable?.Props == null || refuelable == null || layer?.Def == null)
-            {
-                return 0;
-            }
-            if (refuelable.Fuel < launchable.Props.minFuelCost)
-            {
-                return 0;
-            }
-            float factor = launchable.Props.fuelPerTile * layer.Def.rangeDistanceFactor;
-            if (factor <= 0f)
-            {
-                return int.MaxValue;
-            }
-            return Mathf.FloorToInt(refuelable.Fuel / factor);
+            Find.WorldTargeter.BeginTargeting(choseTarget, true, CompLaunchable.TargeterMouseAttachment, true,
+                DrawRange, ExtraLabelGetter, target => IsMissionTarget(target.Tile), originTile, true);
         }
 
         /// <summary>
@@ -1050,7 +972,14 @@ namespace DMS_Legion.AXF12
             return parent.Position;
         }
 
-        private void LaunchTo(PlanetTile targetTile, PlanetTile originTile)
+        private Rot4 GetReturnOriginRotation()
+        {
+            if (useManualReturnLanding && customReturnLandingCell.IsValid && customReturnLandingRotation.IsValid)
+                return customReturnLandingRotation;
+            return parent.def.defaultPlacingRot;
+        }
+
+        private void LaunchTo(PlanetTile targetTile)
         {
             var launchable = LaunchableComp;
             if (launchable == null || parent.Map?.Parent == null)
@@ -1070,24 +999,20 @@ namespace DMS_Legion.AXF12
 
             IntVec3 originCell = GetReturnOriginCell();
 
+            PlanetTile originTile = parent.Map.Parent.Tile;
             var reconAction = new TransportersArrivalAction_AXF12Recon(
                 originTile,
                 targetTile,
                 originCell,
                 Props.supportTypeDefName,
                 Props.transportShipDefName,
-                Props.worldObjectDefName);
+                Props.worldObjectDefName,
+                originRotation: GetReturnOriginRotation());
 
-            if (!TryGetReconFuelCost(launchable, originTile, targetTile, out float fuelCost))
+            AcceptanceReport flight = CheckRoundTrip(launchable, originTile, targetTile, out float fuelCost);
+            if (!flight)
             {
-                Messages.Message("DMSL_AXF12_Message_NoFuelCost".Translate(), MessageTypeDefOf.RejectInput);
-                return;
-            }
-
-            var refuelable = parent.GetComp<CompRefuelable>();
-            if (refuelable != null && refuelable.Fuel < fuelCost)
-            {
-                Messages.Message("DMSL_AXF12_Message_NoFuelNeed".Translate(fuelCost.ToString("F0")), MessageTypeDefOf.RejectInput);
+                Messages.Message(flight.Reason, MessageTypeDefOf.RejectInput);
                 return;
             }
 
@@ -1111,27 +1036,54 @@ namespace DMS_Legion.AXF12
             }
         }
 
-        private static bool TryGetReconFuelCost(
-            CompLaunchable launchable,
-            PlanetTile originTile,
-            PlanetTile targetTile,
-            out float fuelCost)
+        private AcceptanceReport CheckRoundTrip(CompLaunchable launchable, PlanetTile origin, PlanetTile target, out float cost)
         {
-            fuelCost = 0f;
-            if (launchable?.Props == null)
-            {
-                return false;
-            }
+            cost = 0f;
+            if (!origin.Valid || !target.Valid)
+                return "DMSL_AXF12_Message_InvalidTarget".Translate();
+            if (launchable.Refuelable == null)
+                return "DMSL_AXF12_Message_NoFuelCost".Translate();
 
-            int distance = Find.WorldGrid.TraversalDistanceBetween(originTile, targetTile);
-            if (distance < 0)
-            {
-                distance = 0;
-            }
+            int outbound = GetLegDistance(launchable, origin, target);
+            if (outbound == int.MaxValue)
+                return "DMSL_AXF12_Label_OutOfRange".Translate();
 
-            float baseCost = Mathf.Max(launchable.Props.minFuelCost, distance * launchable.Props.fuelPerTile);
-            fuelCost = baseCost * 2f;
+            // 同层通行距离对称；跨层时要把返航起点投影到基地所在层再查距。
+            int inbound = origin.Layer == target.Layer ? outbound : GetLegDistance(launchable, target, origin);
+            if (inbound == int.MaxValue)
+                return "DMSL_AXF12_Label_OutOfRange".Translate();
+
+            cost = launchable.FuelNeededToLaunchAtDist(outbound, target.Layer)
+                + launchable.FuelNeededToLaunchAtDist(inbound, origin.Layer);
+            if (launchable.Refuelable.Fuel < cost)
+                return "DMSL_AXF12_Message_NoFuelNeed".Translate(cost.ToString("0.##"));
             return true;
+        }
+
+        private int GetLegDistance(CompLaunchable launchable, PlanetTile from, PlanetTile to)
+        {
+            PlanetLayer layer = to.Layer;
+            if (from.Layer != layer)
+            {
+                if (!from.Layer.HasConnectionPathTo(layer))
+                    return int.MaxValue;
+                // 原版投影可能找不到地块，须在洪泛查距前识别无效起点。
+                from = layer.GetClosestTile_NewTemp(from);
+                if (!from.Valid)
+                    return int.MaxValue;
+            }
+
+            int maxDistance = GetMaxLegDistance(launchable, layer);
+            int distance = Find.WorldGrid.TraversalDistanceBetween(from, to, passImpassable: true,
+                maxDist: maxDistance, canTraverseLayers: true);
+            return distance >= 0 && distance <= maxDistance ? distance : int.MaxValue;
+        }
+
+        private int GetMaxLegDistance(CompLaunchable launchable, PlanetLayer layer)
+        {
+            int shipRange = DefDatabase<TransportShipDef>.GetNamed(Props.transportShipDefName, false)?.maxLaunchDistance ?? -1;
+            int launchRange = launchable.MaxLaunchDistanceAtFuelLevel(launchable.MaxFuelLevel, layer);
+            return shipRange > 0 ? Math.Min(shipRange, launchRange) : launchRange;
         }
 
         private static bool IsValidReconTarget(PlanetTile tile, out string? reason)
@@ -1179,17 +1131,18 @@ namespace DMS_Legion.AXF12
             foreach (var type in EnumerateTypeHierarchy(transporter.GetType()))
             {
                 var prop = type.GetProperty("GroupID", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                if (prop != null && prop.PropertyType == typeof(int))
+                if (prop != null && prop.PropertyType == typeof(int) && prop.GetValue(transporter) is int propertyGroupId)
                 {
-                    return (int)prop.GetValue(transporter);
+                    return propertyGroupId;
                 }
 
                 foreach (var field in type.GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public))
                 {
                     if (field.FieldType == typeof(int) &&
-                        field.Name.IndexOf("group", StringComparison.OrdinalIgnoreCase) >= 0)
+                        field.Name.IndexOf("group", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                        field.GetValue(transporter) is int fieldGroupId)
                     {
-                        return (int)field.GetValue(transporter);
+                        return fieldGroupId;
                     }
                 }
             }
@@ -1314,7 +1267,9 @@ namespace DMS_Legion.AXF12
                     {
                         return b;
                     }
-                    return true;
+                    // 原版 TryLaunch 返回 void，也可能因 CanLaunch/航程检查直接返回。
+                    return !launchable.parent.Spawned && !launchable.parent.Destroyed
+                        && launchable.parent.ParentHolder != null;
                 }
                 catch (Exception ex)
                 {
@@ -1364,12 +1319,22 @@ namespace DMS_Legion.AXF12
             return true;
         }
 
+        public override void PostSpawnSetup(bool respawningAfterLoad)
+        {
+            base.PostSpawnSetup(respawningAfterLoad);
+            FailedReturnLandingAttempts = 0;
+            ReturnLandingInProgress = false;
+        }
+
         public override void PostExposeData()
         {
             base.PostExposeData();
             Scribe_Values.Look(ref useManualReturnLanding, "axf12UseManualReturnLanding", false);
             Scribe_Values.Look(ref customReturnLandingCell, "axf12CustomReturnLandingCell", IntVec3.Invalid);
+            Scribe_Values.Look(ref customReturnLandingRotation, "axf12CustomReturnLandingRotation", Rot4.Invalid);
             Scribe_Values.Look(ref useMultiPointBombing, "axf12UseMultiPointBombing", false);
+            Scribe_Values.Look(ref FailedReturnLandingAttempts, "axf12FailedReturnLandingAttempts", 0);
+            Scribe_Values.Look(ref ReturnLandingInProgress, "axf12ReturnLandingInProgress", false);
         }
     }
 }

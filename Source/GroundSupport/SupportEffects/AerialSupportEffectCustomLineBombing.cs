@@ -97,22 +97,7 @@ namespace DMS_Legion.GroundSupport.SupportEffects
             CompProperties_AerialSupportEffect_CustomLineBombing props,
             out List<IntVec3> explosionPositions)
         {
-            explosionPositions = new List<IntVec3>();
-
-            // 计算所有爆炸位置（在用户选择的直线上均匀分布，包括起点和终点）
-            // 逻辑与原有 CacheExplosionPositions() 完全一致
-            int totalExplosions = props.explosionCount;
-            for (int i = 0; i < totalExplosions; i++)
-            {
-                // 均匀分布：第一个爆炸在起点，最后一个爆炸在终点
-                float explosionProgress = (float)i / (totalExplosions - 1);
-                Vector3 startPos = userStart.ToVector3();
-                Vector3 endPos = userEnd.ToVector3();
-                Vector3 explosionPos = Vector3.Lerp(startPos, endPos, explosionProgress);
-
-                IntVec3 finalExplosionPos = explosionPos.ToIntVec3();
-                explosionPositions.Add(finalExplosionPos);
-            }
+            explosionPositions = AerialSupportFlightPathUtility.PointsOnLine(userStart, userEnd, props.explosionCount);
         }
 
         /// <summary>
@@ -193,7 +178,7 @@ namespace DMS_Legion.GroundSupport.SupportEffects
                 }
 
                 IntVec3 explosionPos = cachedExplosionPositions[i];
-                ExecuteExplosionAtPosition(explosionPos, i, props, map);
+                ExecuteExplosionAtPosition(explosionPos, i, props, map, flight.instigator);
                 executedExplosionIndices.Add(i);
             }
         }
@@ -207,17 +192,17 @@ namespace DMS_Legion.GroundSupport.SupportEffects
         /// <param name="props">轰炸效果组件属性</param>
         /// <param name="map">当前地图</param>
         private static void ExecuteExplosionAtPosition(IntVec3 position, int explosionIndex,
-            CompProperties_AerialSupportEffect_CustomLineBombing props, Map map)
+            CompProperties_AerialSupportEffect_CustomLineBombing props, Map map, Pawn? instigator)
         {
             // 执行爆炸
-            if (map != null)
+            if (map != null && position.InBounds(map))
             {
                 GenExplosion.DoExplosion(
                     center: position,
                     map: map,
                     radius: props.explosionRadius,
                     damType: props.DamageDefResolved,
-                    instigator: null,
+                    instigator: instigator,
                     damAmount: props.damageAmount,
                     armorPenetration: -1f
                 );

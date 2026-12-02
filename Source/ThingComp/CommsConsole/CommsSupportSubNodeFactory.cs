@@ -51,7 +51,7 @@ namespace DMS_Legion
         }
 
         /// <summary>
-        /// 创建确认节点：返回、确认；确认后关对话、扣好感、记冷却、启动世界格选点
+        /// 创建确认节点：返回、确认；确认后关对话并启动选点；受理成功后再扣好感及记冷却
         /// </summary>
         public static DiaNode CreateConfirmNode(CommsAirSupportOptionDef optionDef, Faction faction, Pawn negotiator, Func<DiaNode> backToOptionsNode)
         {
@@ -66,8 +66,6 @@ namespace DMS_Legion
             {
                 CloseCommsDialog();
 
-                Faction.OfPlayer.TryAffectGoodwillWith(faction, -optionDef.goodwillCostBase, false, true, null, null);
-                CommsSupportCooldownTracker.Instance?.RecordUse(optionDef);
                 CommsSupportTargeting.BeginWorldTargeting(optionDef, faction, negotiator);
             };
             confirmNode.options.Add(confirmOpt);

@@ -48,6 +48,7 @@ namespace DMS_Legion
         private GUIStyle? _titleLabelStyle;
         /// <summary>文字区域用标签样式（复刻 ClusterConstruction SystemOutput 显示逻辑）</summary>
         private GUIStyle? _bodyLabelStyle;
+        private readonly System.Collections.Generic.Dictionary<TextAnchor, GUIStyle> _bodyStylesByAnchor = new();
         /// <summary>步进计时器（累计真实时间）</summary>
         private float _stepTimer;
         /// <summary>横向偏移（像素），取模回绕</summary>
@@ -101,9 +102,13 @@ namespace DMS_Legion
 
         private void EnsureTitleLabelStyle()
         {
-            if (_titleLabelStyle != null) return;
             Font? font = DMSL_ModSettings.GetModFontAlways();
-            if (font == null) return;
+            if (font == null)
+            {
+                _titleLabelStyle = null;
+                return;
+            }
+            if (_titleLabelStyle != null && _titleLabelStyle.font == font) return;
             _titleLabelStyle = new GUIStyle(Text.fontStyles[(int)GameFont.Small]);
             _titleLabelStyle.font = font;
             _titleLabelStyle.alignment = TextAnchor.MiddleCenter;
@@ -111,12 +116,27 @@ namespace DMS_Legion
 
         private void EnsureBodyLabelStyle()
         {
-            if (_bodyLabelStyle != null) return;
             Font? font = DMSL_ModSettings.GetModFontAlways();
-            if (font == null) return;
+            if (font != null && _bodyLabelStyle != null && _bodyLabelStyle.font == font) return;
+            _bodyStylesByAnchor.Clear();
+            if (font == null)
+            {
+                _bodyLabelStyle = null;
+                return;
+            }
             _bodyLabelStyle = new GUIStyle(Text.fontStyles[(int)GameFont.Small]);
             _bodyLabelStyle.font = font;
             _bodyLabelStyle.alignment = TextAnchor.UpperLeft;
+        }
+
+        private GUIStyle GetBodyStyle(TextAnchor anchor)
+        {
+            if (!_bodyStylesByAnchor.TryGetValue(anchor, out GUIStyle? style))
+            {
+                style = new GUIStyle(_bodyLabelStyle!) { alignment = anchor };
+                _bodyStylesByAnchor.Add(anchor, style);
+            }
+            return style;
         }
 
         /// <summary>复刻 ClusterConstruction DrawSystemOutputLabel：支持自定义字体、对齐与可选颜色（null 为默认灰）</summary>
@@ -128,8 +148,7 @@ namespace DMS_Legion
             GUI.color = lineColor ?? new Color(0.7f, 0.7f, 0.7f);
             if (_bodyLabelStyle != null)
             {
-                GUIStyle style = new GUIStyle(_bodyLabelStyle) { alignment = anchor };
-                GUI.Label(rect, text, style);
+                GUI.Label(rect, text, GetBodyStyle(anchor));
             }
             else
             {
@@ -223,9 +242,8 @@ namespace DMS_Legion
             Color textColor = labelColor ?? Color.black;
             if (_bodyLabelStyle != null)
             {
-                GUIStyle style = new GUIStyle(_bodyLabelStyle) { alignment = TextAnchor.MiddleCenter };
                 GUI.color = textColor;
-                GUI.Label(rect, labelKey.Translate(), style);
+                GUI.Label(rect, labelKey.Translate(), GetBodyStyle(TextAnchor.MiddleCenter));
             }
             else
             {

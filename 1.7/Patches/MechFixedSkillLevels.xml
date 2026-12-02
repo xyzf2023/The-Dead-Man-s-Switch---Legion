@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Patch>
+  <Operation Class="PatchOperationReplace">
+    <xpath>Defs/ThingDef[defName="DMSL_Mech_Engineer"]/race/mechFixedSkillLevel</xpath>
+    <value><mechFixedSkillLevel>12</mechFixedSkillLevel></value>
+  </Operation>
+  <Operation Class="PatchOperationReplace">
+    <xpath>Defs/ThingDef[defName="DMSL_Mech_Commander"]/race/mechFixedSkillLevel</xpath>
+    <value><mechFixedSkillLevel>18</mechFixedSkillLevel></value>
+  </Operation>
+</Patch>

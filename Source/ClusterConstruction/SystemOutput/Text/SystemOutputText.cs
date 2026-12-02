@@ -120,7 +120,7 @@ namespace DMS_Legion
         /// </summary>
         public static string Get(string key, params object[] args)
         {
-            if (_textMap.TryGetValue(key, out string template))
+            if (_textMap.TryGetValue(key, out string? template) && template != null)
             {
                 try
                 {

@@ -45,6 +45,7 @@ namespace DMS_Legion
             Job job = JobMaker.MakeJob(DMSL_JobDefOf.DMSL_StaticDefenseDirectiveChant, currentTarget);
             job.verbToUse = this;
             job.count = Ext.chantTicks; // 传递吟唱时长
+            // 保持玩家发出的吟唱指令，受伤时沿用原版强制任务规则。
             job.playerForced = true;
             job.SetTarget(TargetIndex.A, currentTarget);
 
@@ -85,18 +86,21 @@ namespace DMS_Legion
             wait.FailOn(() => pawn.Downed);
             wait.handlingFacing = true;
 
-            if (Ext != null && !Ext.canInterrupt)
-            {
-                // 禁用被攻击打断
-                wait.FailOn(() => false);
-            }
+            wait.WithProgressBarToilDelay(TargetIndex.A);
+            yield return wait;
 
-            wait.AddFinishAction(() =>
+            // 清理回调也会在失败或中断时运行，状态切换必须在等待完成后的独立 Toil 中执行。
+            Toil apply = ToilMaker.MakeToil("StaticDefenseDirective_Apply");
+            apply.initAction = () =>
             {
                 var hediffDef = Ext?.hediffOnComplete;
                 var health = pawn.health;
                 var hediffSet = health?.hediffSet;
-                if (hediffDef == null || health == null || hediffSet == null) return;
+                if (pawn.DeadOrDowned || !pawn.Spawned || hediffDef == null || health == null || hediffSet == null)
+                {
+                    EndJobWith(JobCondition.Incompletable);
+                    return;
+                }
 
                 var existing = hediffSet.GetFirstHediffOfDef(hediffDef);
                 if (existing != null)
@@ -107,10 +111,9 @@ namespace DMS_Legion
                 {
                     health.AddHediff(hediffDef);
                 }
-            });
-
-            wait.WithProgressBarToilDelay(TargetIndex.A);
-            yield return wait;
+            };
+            apply.defaultCompleteMode = ToilCompleteMode.Instant;
+            yield return apply;
         }
     }
 }

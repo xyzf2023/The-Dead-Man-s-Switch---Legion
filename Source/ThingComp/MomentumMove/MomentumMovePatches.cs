@@ -17,6 +17,9 @@ namespace DMS_Legion
         /// <summary>面板移速超过此值（格/秒）时移动无视地形。</summary>
         private const float TerrainIgnoreSpeedThreshold = 20f;
 
+        private static readonly MethodInfo CostToMoveIntoCellMethod = AccessTools.Method(
+            typeof(Pawn_PathFollower), "CostToMoveIntoCell", new[] { typeof(Pawn), typeof(IntVec3) });
+
         [HarmonyPostfix]
         public static void Postfix(Pawn pawn, IntVec3 c, ref float __result)
         {
@@ -52,16 +55,18 @@ namespace DMS_Legion
 
             if (pawn.CurJob != null)
             {
-                Pawn locomotionUrgencySameAs = pawn.jobs.curDriver.locomotionUrgencySameAs;
+                Pawn? locomotionUrgencySameAs = pawn.jobs?.curDriver?.locomotionUrgencySameAs;
                 if (locomotionUrgencySameAs != null && locomotionUrgencySameAs != pawn && locomotionUrgencySameAs.Spawned)
                 {
-                    float num2 = InvokeCostToMoveIntoCell(locomotionUrgencySameAs, c);
-                    if (num < num2)
-                        num = num2;
+                    float? num2 = InvokeCostToMoveIntoCell(locomotionUrgencySameAs, c);
+                    if (!num2.HasValue)
+                        return null;
+                    if (num < num2.Value)
+                        num = num2.Value;
                 }
                 else
                 {
-                    switch (pawn.jobs.curJob.locomotionUrgency)
+                    switch (pawn.CurJob.locomotionUrgency)
                     {
                         case LocomotionUrgency.Amble:
                             num *= 3f;
@@ -83,10 +88,27 @@ namespace DMS_Legion
             return Mathf.Max(num, 1f);
         }
 
-        private static float InvokeCostToMoveIntoCell(Pawn pawn, IntVec3 c)
+        private static float? InvokeCostToMoveIntoCell(Pawn pawn, IntVec3 c)
         {
-            MethodInfo method = AccessTools.Method(typeof(Pawn_PathFollower), "CostToMoveIntoCell");
-            return (float)method.Invoke(null, new object[] { pawn, c });
+            return CostToMoveIntoCellMethod.Invoke(null, new object[] { pawn, c }) is float cost ? cost : null;
+        }
+    }
+
+    /// <summary>只在位置确实改变后记录寻路步数；终点到达后 Moving 已为 false 也不会漏掉。</summary>
+    [HarmonyPatch(typeof(Pawn_PathFollower), "TryEnterNextPathCell")]
+    public static class Patch_Pawn_PathFollower_EnteredCell_Momentum
+    {
+        [HarmonyPrefix]
+        public static void Prefix(Pawn ___pawn, out IntVec3 __state)
+        {
+            __state = ___pawn.Position;
+        }
+
+        [HarmonyPostfix]
+        public static void Postfix(Pawn ___pawn, IntVec3 __state)
+        {
+            if (___pawn.Position != __state)
+                ___pawn.GetComp<CompMoveSpeedMomentum>()?.NotifyEnteredCell(__state);
         }
     }
 }

@@ -91,8 +91,19 @@ namespace DMS_Legion.Incidents.EngineerArrival
             if (__instance?.health?.hediffSet == null)
                 return true;
 
-            if (!__instance.health.hediffSet.HasHediff(HediffDef.Named("DMSL_Hediff_WanderingEngineer")))
+            Hediff? wandering = __instance.health.hediffSet.GetFirstHediffOfDef(HediffDef.Named("DMSL_Hediff_WanderingEngineer"));
+            if (wandering == null)
                 return true;
+
+            // 接管可能发生在本 tick 的 Hediff 更新之后；离图入口再清理一次，避免误销毁。
+            if (__instance.IsColonyMechPlayerControlled)
+            {
+                var comp = wandering.TryGetComp<HediffComp_WanderingEngineer>();
+                if (comp != null)
+                    return !comp.TerminateWandering();
+                __instance.health.RemoveHediff(wandering);
+                return true;
+            }
 
             __instance.Destroy();
             return false;

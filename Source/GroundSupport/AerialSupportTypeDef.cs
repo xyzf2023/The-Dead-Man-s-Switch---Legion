@@ -10,6 +10,25 @@ namespace DMS_Legion.GroundSupport
     /// </summary>
     public class AerialSupportTypeDef : Def
     {
+        // 可选的单层兼容映射；不修改旧 Def 标识或已经存档的飞行类型。
+        public AerialSupportTypeDef? replacementSupportType;
+        public AerialSupportTypeDef EffectiveType => replacementSupportType ?? this;
+
+        // 空中打击默认允许建筑格；需可行走或露天目标的支援可分别启用限制。
+        public bool requiresWalkableTarget = false;
+        public bool requiresUnroofedTarget = false;
+
+        public bool AllowsTarget(IntVec3 cell, Map map) =>
+            cell.IsValid && cell.InBounds(map) &&
+            (!requiresWalkableTarget || cell.Walkable(map)) &&
+            (!requiresUnroofedTarget || !cell.Roofed(map));
+
+        public override IEnumerable<string> ConfigErrors()
+        {
+            foreach (var error in base.ConfigErrors()) yield return error;
+            foreach (var error in AerialSupportConfigUtility.Errors(this)) yield return error;
+        }
+
         /// <summary>
         /// 图标路径
         /// </summary>
@@ -32,9 +51,15 @@ namespace DMS_Legion.GroundSupport
         public string? appearSound = null;
 
         /// <summary>
-        /// 飞行速度（每tick前进的距离比例）
+        /// 飞行速度配置：乘以 250 后为每 Tick 前进的格数，兼容共用的旧版 XML 数值。
         /// </summary>
         public float flightSpeed = 0.05f;
+
+        /// <summary>独立的空投编成；允许子定义只覆盖兵种和人数，通用效果由父定义提供。</summary>
+        public List<DMS_Legion.GroundSupport.SupportEffects.AerialTroopEntry>? troopDropPawns;
+
+        /// <summary>飞行与投放计划共用的实际速度，单位为格/tick。</summary>
+        public float FlightSpeedCellsPerTick => flightSpeed * 250f;
 
 
         /// <summary>

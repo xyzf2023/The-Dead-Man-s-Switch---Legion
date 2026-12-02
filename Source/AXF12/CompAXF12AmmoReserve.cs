@@ -26,7 +26,7 @@ namespace DMS_Legion.AXF12
         public int CurrentCount => ReserveThingDef != null ? InnerContainer.TotalStackCountOfDef(ReserveThingDef) : 0;
 
         /// <summary>装填目标数量（玩家可拖拽滑条设置，原版 maxToFill）。</summary>
-        public int maxToFill;
+        public int maxToFill = -1;
 
         /// <summary>尚可装填数量（原版 AmountToAutofill）。</summary>
         public int AmountToAutofill => Mathf.Max(0, maxToFill - CurrentCount);
@@ -132,7 +132,7 @@ namespace DMS_Legion.AXF12
             {
                 innerContainer = new ThingOwner_AXF12AmmoReserve(this);
             }
-            if (maxToFill <= 0)
+            if (maxToFill < 0)
                 maxToFill = Props.maxCount;
         }
 
@@ -143,7 +143,7 @@ namespace DMS_Legion.AXF12
             Scribe_Values.Look(ref maxToFill, "ammoReserveMaxToFill", Props.maxCount);
             if (Scribe.mode == LoadSaveMode.PostLoadInit && innerContainer == null)
                 innerContainer = new ThingOwner_AXF12AmmoReserve(this);
-            if (Scribe.mode == LoadSaveMode.PostLoadInit && maxToFill <= 0)
+            if (Scribe.mode == LoadSaveMode.PostLoadInit && maxToFill < 0)
                 maxToFill = Props.maxCount;
         }
 

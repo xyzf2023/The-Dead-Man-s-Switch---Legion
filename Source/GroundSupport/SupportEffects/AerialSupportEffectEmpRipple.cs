@@ -10,7 +10,7 @@ namespace DMS_Legion.GroundSupport.SupportEffects
     /// 空中支援效果：EMP 波纹扩散（EmpRipple）
     /// 以中心格为起点生成向外扩散的近似圆形 EMP 环带，对机械体/炮台/用电建筑施加眩晕或临时停摆。
     /// </summary>
-    public class CompProperties_AerialSupportEffect_EmpRipple : CompProperties
+    public class CompProperties_AerialSupportEffect_EmpRipple : CompProperties, IExposable
     {
         /// <summary>最大扩散半径（格）</summary>
         public float maxRadius = 15f;
@@ -64,6 +64,44 @@ namespace DMS_Legion.GroundSupport.SupportEffects
         public float ringCellMaxBrightnessFactor = 1.15f;
         public bool ringCellSubtlePulse = true;
         public float ringCellPulseAmplitude = 0.12f;
+
+        public void ExposeData()
+        {
+            Scribe_Values.Look(ref maxRadius, "maxRadius", 15f);
+            Scribe_Values.Look(ref ringThicknessCells, "ringThicknessCells", 3);
+            Scribe_Values.Look(ref expandSpeedCellsPerTick, "expandSpeedCellsPerTick", 0.5f);
+            Scribe_Values.Look(ref disableTicks, "disableTicks", 1800);
+            Scribe_Values.Look(ref disablePowerBuildings, "disablePowerBuildings", false);
+            Scribe_Values.Look(ref effectCooldownTicks, "effectCooldownTicks", 0);
+            Scribe_Values.Look(ref damageConsciousnessPart, "damageConsciousnessPart", false);
+            Scribe_Values.Look(ref consciousnessPartDamageAmount, "consciousnessPartDamageAmount", 1000);
+            Scribe_Values.Look(ref mechanoidStunDelayTicks, "mechanoidStunDelayTicks", 10);
+            Scribe_Values.Look(ref drawDirectRing, "drawDirectRing", true);
+            Scribe_Values.Look(ref ringFadeOutTicks, "ringFadeOutTicks", 18);
+            Scribe_Values.Look(ref ringAlpha, "ringAlpha", 0.55f);
+            Scribe_Values.Look(ref ringDrawScale, "ringDrawScale", 1f);
+            Scribe_Values.Look(ref ringColorR, "ringColorR", 0.65f);
+            Scribe_Values.Look(ref ringColorG, "ringColorG", 0.85f);
+            Scribe_Values.Look(ref ringColorB, "ringColorB", 1f);
+            Scribe_Values.Look(ref ringTexturePath, "ringTexturePath", "");
+            Scribe_Values.Look(ref ringFleckDefName, "ringFleckDefName", "");
+            Scribe_Values.Look(ref useFleckMaterialForDirectRing, "useFleckMaterialForDirectRing", true);
+            Scribe_Values.Look(ref drawDecorativeFlecks, "drawDecorativeFlecks", true);
+            Scribe_Values.Look(ref decorativeFleckDefName, "decorativeFleckDefName", "");
+            Scribe_Values.Look(ref decorativeFleckIntervalTicks, "decorativeFleckIntervalTicks", 6);
+            Scribe_Values.Look(ref decorativeFleckSampleEveryCells, "decorativeFleckSampleEveryCells", 32);
+            Scribe_Values.Look(ref decorativeFleckMinScale, "decorativeFleckMinScale", 0.35f);
+            Scribe_Values.Look(ref decorativeFleckMaxScale, "decorativeFleckMaxScale", 0.65f);
+            Scribe_Values.Look(ref ringCellRandomRotation, "ringCellRandomRotation", true);
+            Scribe_Values.Look(ref ringCellMinScale, "ringCellMinScale", 0.75f);
+            Scribe_Values.Look(ref ringCellMaxScale, "ringCellMaxScale", 1.15f);
+            Scribe_Values.Look(ref ringCellMinAlphaFactor, "ringCellMinAlphaFactor", 0.65f);
+            Scribe_Values.Look(ref ringCellMaxAlphaFactor, "ringCellMaxAlphaFactor", 1f);
+            Scribe_Values.Look(ref ringCellMinBrightnessFactor, "ringCellMinBrightnessFactor", 0.85f);
+            Scribe_Values.Look(ref ringCellMaxBrightnessFactor, "ringCellMaxBrightnessFactor", 1.15f);
+            Scribe_Values.Look(ref ringCellSubtlePulse, "ringCellSubtlePulse", true);
+            Scribe_Values.Look(ref ringCellPulseAmplitude, "ringCellPulseAmplitude", 0.12f);
+        }
 
         public CompProperties_AerialSupportEffect_EmpRipple()
         {
@@ -153,7 +191,7 @@ namespace DMS_Legion.GroundSupport.SupportEffects
 
         public override void MapComponentTick()
         {
-            if (activeEmpRippleSequences != null)
+            if (activeEmpRippleSequences != null && activeEmpRippleSequences.Count > 0)
                 activeEmpRippleSequences!.RemoveAll(seq => seq.Tick(this));
 
             int now = Find.TickManager.TicksGame;
@@ -192,6 +230,8 @@ namespace DMS_Legion.GroundSupport.SupportEffects
         public void RegisterPowerSuppressed(Thing thing, int untilTick)
         {
             if (thing == null || powerSuppressedUntilTick == null) return;
+            if (powerSuppressedUntilTick.TryGetValue(thing.thingIDNumber, out int previousUntilTick))
+                untilTick = Math.Max(previousUntilTick, untilTick);
             powerSuppressedUntilTick[thing.thingIDNumber] = untilTick;
             AnyPowerSuppressionActive = true;
         }
@@ -267,14 +307,13 @@ namespace DMS_Legion.GroundSupport.SupportEffects
     /// </summary>
     public class EmpRippleSequence : IExposable
     {
-        private const float CellHitPadding = 0.75f;
+        private const string EffectLogName = "EMP 波纹";
 
         private IntVec3 center;
         private float currentRadius;
         /// <summary>本 tick 推进前保存的真实波前半径，与推进后的 currentRadius 共同定义效果层扫过区间。</summary>
         private float previousRadius;
-        /// <summary>本次序列中已对格子施加过实际 EMP 效果的地图格索引（padding 与厚环视觉可能造成重复覆盖，用于避免重复处理）。</summary>
-        private HashSet<int> processedCellIndices = new HashSet<int>();
+        private readonly AerialSupportWaveProgress waveProgress = new AerialSupportWaveProgress();
         private Dictionary<int, int> thingIdToLastHitTick = new Dictionary<int, int>();
         private CompProperties_AerialSupportEffect_EmpRipple? props = null;
         private Map? map = null;
@@ -285,6 +324,7 @@ namespace DMS_Legion.GroundSupport.SupportEffects
         private static readonly List<Thing> thingsAtCellBuffer = new List<Thing>();
 
         private readonly MaterialPropertyBlock empRingCellMatPropertyBlock = new MaterialPropertyBlock();
+        private readonly AerialSupportRingDrawCache empRingDrawCells = new AerialSupportRingDrawCache();
 
         private enum EmpRingDrawMatKind
         {
@@ -312,7 +352,6 @@ namespace DMS_Legion.GroundSupport.SupportEffects
             this.map = map;
             this.currentRadius = 0f;
             this.previousRadius = 0f;
-            this.processedCellIndices = new HashSet<int>();
             this.isFadingOut = false;
             this.fadeOutElapsedTicks = 0;
         }
@@ -322,14 +361,7 @@ namespace DMS_Legion.GroundSupport.SupportEffects
             Scribe_Values.Look(ref center, "center");
             Scribe_Values.Look(ref currentRadius, "currentRadius", 0f);
             Scribe_Values.Look(ref previousRadius, "previousRadius", 0f);
-            List<int>? processedCellIndicesList = null;
-            if (Scribe.mode == LoadSaveMode.Saving && processedCellIndices != null)
-                processedCellIndicesList = new List<int>(processedCellIndices);
-            Scribe_Collections.Look(ref processedCellIndicesList, "processedCellIndices", LookMode.Value);
-            if (Scribe.mode == LoadSaveMode.PostLoadInit)
-                processedCellIndices = processedCellIndicesList != null
-                    ? new HashSet<int>(processedCellIndicesList)
-                    : new HashSet<int>();
+            waveProgress.ExposeData();
             List<int>? keysList = null;
             List<int>? valuesList = null;
             if (Scribe.mode == LoadSaveMode.Saving && thingIdToLastHitTick != null)
@@ -339,7 +371,7 @@ namespace DMS_Legion.GroundSupport.SupportEffects
             }
             Scribe_Collections.Look(ref keysList, "thingIdToLastHitTickKeys", LookMode.Value);
             Scribe_Collections.Look(ref valuesList, "thingIdToLastHitTickValues", LookMode.Value);
-            if (Scribe.mode == LoadSaveMode.PostLoadInit && keysList != null && valuesList != null)
+            if (Scribe.mode == LoadSaveMode.LoadingVars && keysList != null && valuesList != null)
             {
                 thingIdToLastHitTick = new Dictionary<int, int>();
                 int n = Math.Min(keysList.Count, valuesList.Count);
@@ -357,41 +389,80 @@ namespace DMS_Legion.GroundSupport.SupportEffects
                     thingIdToLastHitTick = new Dictionary<int, int>();
                 if (pendingMechanoidStuns == null)
                     pendingMechanoidStuns = new List<PendingMechanoidStun>();
-                if (processedCellIndices == null)
-                    processedCellIndices = new HashSet<int>();
+                empRingDrawCells.Clear();
             }
         }
 
-        private void ProcessPendingMechanoidStuns(int tickGame, int disableTicks)
+        private void ProcessPendingMechanoidStuns(Map mapVal, int tickGame, int disableTicks, bool flush = false)
         {
             if (pendingMechanoidStuns == null || pendingMechanoidStuns.Count == 0)
                 return;
-            DamageInfo empDinfoForStun = new DamageInfo(DamageDefOf.EMP, (float)disableTicks / 30f, -1f, -1f, null, null, null, DamageInfo.SourceCategory.ThingOrUnknown, null, true, true, QualityCategory.Normal, true, false);
+
+            DamageInfo empDinfo = new DamageInfo(DamageDefOf.EMP, (float)disableTicks / 30f, -1f, -1f, null, null, null, DamageInfo.SourceCategory.ThingOrUnknown, null, true, true, QualityCategory.Normal, true, false);
+            List<PendingMechanoidStun>? due = null;
+            // 保留入队顺序，在触发眩晕回调前消费本次待办。
             pendingMechanoidStuns.RemoveAll(entry =>
             {
-                if (entry.applyAtTick > tickGame) return false;
-                if (entry.pawn == null || entry.pawn.Destroyed || !entry.pawn.Spawned) return true;
-                try
-                {
-                    entry.pawn.stances?.stunner?.Notify_DamageApplied(empDinfoForStun);
-                }
-                catch { }
+                if (entry == null)
+                    return true;
+                if (!flush && entry.applyAtTick > tickGame)
+                    return false;
+                (due ??= new List<PendingMechanoidStun>()).Add(entry);
                 return true;
             });
+            if (due == null)
+                return;
+
+            string stage = flush ? "末圈结算延迟眩晕" : "到期结算延迟眩晕";
+            foreach (PendingMechanoidStun entry in due)
+            {
+                Pawn? pawn = entry.pawn;
+                if (pawn == null)
+                    continue;
+
+                IntVec3 cell = IntVec3.Invalid;
+                Map targetMap = mapVal;
+                try
+                {
+                    cell = pawn.Position;
+                    if (!CanApplyMechanoidStun(pawn))
+                        continue;
+
+                    targetMap = pawn.Map ?? mapVal;
+                    pawn.stances?.stunner?.Notify_DamageApplied(empDinfo);
+                }
+                catch (Exception exception)
+                {
+                    AerialSupportWaveErrorLog.Report(EffectLogName, stage, pawn, targetMap, cell, exception);
+                }
+            }
         }
 
-        private void FlushPendingMechanoidStuns(int disableTicks)
+        private static bool CanApplyMechanoidStun(Pawn pawn)
         {
-            if (pendingMechanoidStuns == null || pendingMechanoidStuns.Count == 0)
-                return;
-            DamageInfo empDinfoEnd = new DamageInfo(DamageDefOf.EMP, (float)disableTicks / 30f, -1f, -1f, null, null, null, DamageInfo.SourceCategory.ThingOrUnknown, null, true, true, QualityCategory.Normal, true, false);
-            foreach (PendingMechanoidStun entry in pendingMechanoidStuns)
+            return !pawn.Destroyed && pawn.Spawned && pawn.health?.Dead != true;
+        }
+
+        private static void TryDamageConsciousnessPart(Pawn pawn, int configuredAmount, Map mapVal, IntVec3 cell)
+        {
+            try
             {
-                if (entry.pawn == null || entry.pawn.Destroyed || !entry.pawn.Spawned) continue;
-                try { entry.pawn.stances?.stunner?.Notify_DamageApplied(empDinfoEnd); }
-                catch { }
+                BodyPartRecord? consciousnessPart = pawn.health?.hediffSet?.GetBrain();
+                if (consciousnessPart == null)
+                    return;
+
+                DamageDef? nuclearEmpDef = DefDatabase<DamageDef>.GetNamedSilentFail("DMSL_Damage_NuclearEMP") ?? DamageDefOf.EMP;
+                if (nuclearEmpDef == null)
+                    return;
+
+                int amount = configuredAmount > 0 ? configuredAmount : 1000;
+                DamageInfo dinfo = new DamageInfo(nuclearEmpDef, amount, -1f, -1f, null, consciousnessPart, null, DamageInfo.SourceCategory.ThingOrUnknown, null, true, true, QualityCategory.Normal, true, false);
+                pawn.TakeDamage(dinfo);
             }
-            pendingMechanoidStuns.Clear();
+            catch (Exception exception)
+            {
+                AerialSupportWaveErrorLog.Report(EffectLogName, "意识部位伤害", pawn, mapVal, cell, exception);
+            }
         }
 
         private void ApplyRippleEffectsForSweptCells(
@@ -407,91 +478,74 @@ namespace DMS_Legion.GroundSupport.SupportEffects
             int untilTick = tickGame + disableTicks;
             int cooldownTicks = props.effectCooldownTicks;
 
-            int rCeil = Mathf.CeilToInt(toRadius + CellHitPadding);
-            for (int dx = -rCeil; dx <= rCeil; dx++)
+            foreach (IntVec3 cell in waveProgress.SweptCells(mapVal, center, fromRadius, toRadius))
             {
-                for (int dz = -rCeil; dz <= rCeil; dz++)
+                thingsAtCellBuffer.Clear();
+                thingsAtCellBuffer.AddRange(mapVal.thingGrid.ThingsListAt(cell));
+                foreach (Thing thing in thingsAtCellBuffer)
                 {
-                    IntVec3 cell = center + new IntVec3(dx, 0, dz);
-                    if (!cell.InBounds(mapVal)) continue;
-                    float dist = (cell - center).LengthHorizontal;
-                    if (!(fromRadius - CellHitPadding < dist && dist <= toRadius + CellHitPadding))
+                    if (thing == null)
                         continue;
-                    int cellIndex = mapVal.cellIndices.CellToIndex(cell);
-                    if (processedCellIndices.Contains(cellIndex))
-                        continue;
-                    processedCellIndices.Add(cellIndex);
 
-                    thingsAtCellBuffer.Clear();
-                    thingsAtCellBuffer.AddRange(mapVal.thingGrid.ThingsListAt(cell));
-                    foreach (Thing thing in thingsAtCellBuffer)
+                    string stage = "判断目标状态";
+                    try
                     {
-                        if (thing == null || thing.Destroyed) continue;
+                        if (thing.Destroyed)
+                            continue;
+
                         int id = thing.thingIDNumber;
-                        if (thingIdToLastHitTick.TryGetValue(id, out int lastTick))
-                        {
-                            if (cooldownTicks <= 0)
-                                continue;
-                            if ((tickGame - lastTick) < cooldownTicks)
-                                continue;
-                        }
+                        if (thingIdToLastHitTick.TryGetValue(id, out int lastTick)
+                            && (cooldownTicks <= 0 || (tickGame - lastTick) < cooldownTicks))
+                            continue;
                         thingIdToLastHitTick[id] = tickGame;
 
-                        if (thing is Pawn pawn && pawn.RaceProps != null && pawn.RaceProps.IsMechanoid)
+                        if (thing is Pawn pawn)
                         {
-                            if (props.damageConsciousnessPart && pawn.health?.hediffSet != null)
-                            {
-                                BodyPartRecord? consciousnessPart = pawn.health.hediffSet.GetBrain();
-                                if (consciousnessPart != null)
-                                {
-                                    DamageDef? nuclearEmpDef = DefDatabase<DamageDef>.GetNamedSilentFail("DMSL_Damage_NuclearEMP") ?? DamageDefOf.EMP;
-                                    int amount = props.consciousnessPartDamageAmount > 0 ? props.consciousnessPartDamageAmount : 1000;
-                                    if (nuclearEmpDef != null)
-                                    {
-                                        DamageInfo dinfo = new DamageInfo(nuclearEmpDef, amount, -1f, -1f, null, consciousnessPart, null, DamageInfo.SourceCategory.ThingOrUnknown, null, true, true, QualityCategory.Normal, true, false);
-                                        try { pawn.TakeDamage(dinfo); }
-                                        catch { }
-                                    }
-                                }
-                            }
-                            int delay = props.mechanoidStunDelayTicks > 0 ? props.mechanoidStunDelayTicks : 0;
+                            stage = "判断机械体资格";
+                            if (pawn.RaceProps?.IsMechanoid != true)
+                                continue;
+                            if (props.damageConsciousnessPart)
+                                TryDamageConsciousnessPart(pawn, props.consciousnessPartDamageAmount, mapVal, cell);
+
+                            int delay = props.mechanoidStunDelayTicks;
+                            stage = delay > 0 ? "安排延迟眩晕" : "立即眩晕";
+                            if (!CanApplyMechanoidStun(pawn))
+                                continue;
+
                             if (delay > 0)
                             {
-                                if (pendingMechanoidStuns == null) pendingMechanoidStuns = new List<PendingMechanoidStun>();
+                                pendingMechanoidStuns ??= new List<PendingMechanoidStun>();
                                 pendingMechanoidStuns.Add(new PendingMechanoidStun(pawn, tickGame + delay));
                             }
-                            else if (pawn.stances?.stunner != null)
+                            else
                             {
-                                pawn.stances.stunner.Notify_DamageApplied(empDinfo);
+                                pawn.stances?.stunner?.Notify_DamageApplied(empDinfo);
                             }
-                            continue;
                         }
-
-                        if (thing is Building)
+                        else if (thing is Building)
                         {
+                            stage = "判断建筑眩晕资格";
                             CompStunnable? stun = thing.TryGetComp<CompStunnable>();
                             if (stun != null && stun.CanBeStunnedByDamage(DamageDefOf.EMP))
                             {
+                                stage = "施加建筑眩晕";
                                 stun.ApplyDamage(empDinfo);
                                 continue;
                             }
+
+                            stage = "判断建筑断电资格";
                             if (props.disablePowerBuildings && thing.TryGetComp<CompPowerTrader>() != null && controller != null)
+                            {
+                                stage = "登记建筑断电";
                                 controller.RegisterPowerSuppressed(thing, untilTick);
+                            }
                         }
                     }
+                    catch (Exception exception)
+                    {
+                        AerialSupportWaveErrorLog.Report(EffectLogName, stage, thing, mapVal, cell, exception);
+                    }
                 }
-            }
-        }
-
-        private float StableRandom01(IntVec3 cell, int salt)
-        {
-            unchecked
-            {
-                int h = cell.x * 73856093 ^ cell.z * 19349663 ^ center.x * 83492791 ^ center.z * 297121507 ^ salt * 1396312589;
-                h = (h << 13) ^ h;
-                h = h * (h * h * 15731 + 789221) + 961748927;
-                uint u = (uint)h;
-                return Mathf.Clamp01(u / (float)uint.MaxValue);
             }
         }
 
@@ -618,91 +672,32 @@ namespace DMS_Legion.GroundSupport.SupportEffects
             if (empRingDrawSharedMaterial == null || empRingDrawMatKind == EmpRingDrawMatKind.None)
                 return;
 
-            float drawY = AltitudeLayer.MoteOverhead.AltitudeFor();
-            int rCeil = Mathf.CeilToInt(visualRadius);
-            float baseDrawScale = props.ringDrawScale > 0f ? props.ringDrawScale : 1f;
-
-            float minSc = props.ringCellMinScale;
-            float maxSc = props.ringCellMaxScale > minSc ? props.ringCellMaxScale : minSc;
-            float minAf = props.ringCellMinAlphaFactor;
-            float maxAf = props.ringCellMaxAlphaFactor > minAf ? props.ringCellMaxAlphaFactor : minAf;
-            float minBf = props.ringCellMinBrightnessFactor;
-            float maxBf = props.ringCellMaxBrightnessFactor > minBf ? props.ringCellMaxBrightnessFactor : minBf;
-            float pulseAmp = props.ringCellPulseAmplitude > 0f ? props.ringCellPulseAmplitude : 0.12f;
-            int ticksGame = Find.TickManager?.TicksGame ?? 0;
-            float fadeAlpha = GetFadeAlphaMultiplier();
-
-            for (int dx = -rCeil; dx <= rCeil; dx++)
+            Color baseColor = empRingDrawMatKind == EmpRingDrawMatKind.FleckGraphic
+                ? empRingDrawFleckGraphicColor
+                : empRingDrawMatKind == EmpRingDrawMatKind.TexturePath
+                    ? new Color(props.ringColorR, props.ringColorG, props.ringColorB, props.ringAlpha)
+                    : empRingDrawSharedMaterial.color;
+            var style = new AerialSupportRingDrawStyle
             {
-                for (int dz = -rCeil; dz <= rCeil; dz++)
-                {
-                    IntVec3 cell = center + new IntVec3(dx, 0, dz);
-                    if (!cell.InBounds(mapVal))
-                        continue;
-
-                    float dist = (cell - center).LengthHorizontal;
-                    if (dist < inner || dist > visualRadius)
-                        continue;
-
-                    float scaleFactor = Mathf.Lerp(minSc, maxSc, StableRandom01(cell, 92001));
-                    float sizeMul = empRingDrawMatKind == EmpRingDrawMatKind.FleckGraphic ? empRingDrawFleckSizeAvg : 1f;
-                    float finalScale = baseDrawScale * scaleFactor * sizeMul;
-
-                    float alphaFactor = Mathf.Lerp(minAf, maxAf, StableRandom01(cell, 92003));
-                    float brightFactor = Mathf.Lerp(minBf, maxBf, StableRandom01(cell, 92004));
-
-                    float pulse = 1f;
-                    if (props.ringCellSubtlePulse)
-                    {
-                        float phase = StableRandom01(cell, 92002) * 100f;
-                        pulse = 1f + Mathf.Sin((ticksGame + phase) * 0.15f) * pulseAmp;
-                        pulse = Mathf.Clamp(pulse, 1f - pulseAmp, 1f + pulseAmp);
-                    }
-
-                    Quaternion rot = Quaternion.identity;
-                    if (props.ringCellRandomRotation)
-                    {
-                        float ang = StableRandom01(cell, 92000) * 360f;
-                        rot = Quaternion.AngleAxis(ang, Vector3.up);
-                    }
-
-                    Vector3 drawPos = cell.ToVector3Shifted();
-                    drawPos.y = drawY;
-
-                    Matrix4x4 matrix = Matrix4x4.TRS(drawPos, rot, new Vector3(finalScale, 1f, finalScale));
-
-                    Color c;
-                    switch (empRingDrawMatKind)
-                    {
-                        case EmpRingDrawMatKind.FleckGraphic:
-                            c = empRingDrawFleckGraphicColor;
-                            c.r = Mathf.Clamp01(c.r * brightFactor);
-                            c.g = Mathf.Clamp01(c.g * brightFactor);
-                            c.b = Mathf.Clamp01(c.b * brightFactor);
-                            c.a = Mathf.Clamp01(c.a * props.ringAlpha * alphaFactor * pulse);
-                            break;
-                        case EmpRingDrawMatKind.TexturePath:
-                            c = new Color(props.ringColorR, props.ringColorG, props.ringColorB, props.ringAlpha);
-                            c.r = Mathf.Clamp01(c.r * brightFactor);
-                            c.g = Mathf.Clamp01(c.g * brightFactor);
-                            c.b = Mathf.Clamp01(c.b * brightFactor);
-                            c.a = Mathf.Clamp01(c.a * alphaFactor * pulse);
-                            break;
-                        default:
-                            c = empRingDrawSharedMaterial.color;
-                            c.r = Mathf.Clamp01(c.r * brightFactor);
-                            c.g = Mathf.Clamp01(c.g * brightFactor);
-                            c.b = Mathf.Clamp01(c.b * brightFactor);
-                            c.a = Mathf.Clamp01(c.a * alphaFactor * pulse);
-                            break;
-                    }
-
-                    c.a = Mathf.Clamp01(c.a * fadeAlpha);
-
-                    empRingCellMatPropertyBlock.SetColor(ShaderPropertyIDs.Color, c);
-                    Graphics.DrawMesh(MeshPool.plane10, matrix, empRingDrawSharedMaterial, 0, null, 0, empRingCellMatPropertyBlock);
-                }
-            }
+                DrawY = AltitudeLayer.MoteOverhead.AltitudeFor(),
+                BaseScale = props.ringDrawScale > 0f ? props.ringDrawScale : 1f,
+                SizeMultiplier = empRingDrawMatKind == EmpRingDrawMatKind.FleckGraphic ? empRingDrawFleckSizeAvg : 1f,
+                MinScale = props.ringCellMinScale,
+                MaxScale = props.ringCellMaxScale > props.ringCellMinScale ? props.ringCellMaxScale : props.ringCellMinScale,
+                MinAlpha = props.ringCellMinAlphaFactor,
+                MaxAlpha = props.ringCellMaxAlphaFactor > props.ringCellMinAlphaFactor ? props.ringCellMaxAlphaFactor : props.ringCellMinAlphaFactor,
+                MinBrightness = props.ringCellMinBrightnessFactor,
+                MaxBrightness = props.ringCellMaxBrightnessFactor > props.ringCellMinBrightnessFactor ? props.ringCellMaxBrightnessFactor : props.ringCellMinBrightnessFactor,
+                BaseColor = baseColor,
+                AlphaMultiplier = empRingDrawMatKind == EmpRingDrawMatKind.FleckGraphic ? props.ringAlpha : 1f,
+                RandomRotation = props.ringCellRandomRotation,
+                SubtlePulse = props.ringCellSubtlePulse,
+                PulseAmplitude = props.ringCellPulseAmplitude > 0f ? props.ringCellPulseAmplitude : 0.12f,
+                RandomSalt = 92000,
+                RandomMultiplier = 1396312589
+            };
+            empRingDrawCells.Draw(mapVal, center, inner, visualRadius, style,
+                Find.TickManager?.TicksGame ?? 0, GetFadeAlphaMultiplier(), empRingDrawSharedMaterial, empRingCellMatPropertyBlock);
         }
 
         private void SpawnDecorativeEmpFlecks(Map mapVal, float visualRadius, FleckDef? fleckDef, int now)
@@ -727,30 +722,26 @@ namespace DMS_Legion.GroundSupport.SupportEffects
             float outerMin = Mathf.Max(0f, visualRadius - 0.75f);
             float outerMax = visualRadius + 0.25f;
 
-            int rCeil = Mathf.CeilToInt(outerMax);
             int candidateCounter = 0;
 
-            for (int dx = -rCeil; dx <= rCeil; dx++)
+            foreach (IntVec3 cell in AerialSupportWaveUtility.AnnulusCandidates(center,
+                outerMin, outerMax, mapVal.Size))
             {
-                for (int dz = -rCeil; dz <= rCeil; dz++)
+                if (!cell.InBounds(mapVal))
+                    continue;
+
+                float dist = (cell - center).LengthHorizontal;
+                if (dist < outerMin || dist > outerMax)
+                    continue;
+
+                if ((candidateCounter++ % sampleEvery) != 0)
+                    continue;
+
+                try
                 {
-                    IntVec3 cell = center + new IntVec3(dx, 0, dz);
-                    if (!cell.InBounds(mapVal))
-                        continue;
-
-                    float dist = (cell - center).LengthHorizontal;
-                    if (dist < outerMin || dist > outerMax)
-                        continue;
-
-                    if ((candidateCounter++ % sampleEvery) != 0)
-                        continue;
-
-                    try
-                    {
-                        FleckMaker.Static(cell.ToVector3Shifted(), mapVal, fleckDef, Rand.Range(minScale, maxScale));
-                    }
-                    catch { }
+                    FleckMaker.Static(cell.ToVector3Shifted(), mapVal, fleckDef, Rand.Range(minScale, maxScale));
                 }
+                catch { }
             }
         }
 
@@ -761,7 +752,7 @@ namespace DMS_Legion.GroundSupport.SupportEffects
         {
             if (map == null)
             {
-                map = Find.CurrentMap;
+                map = controller.map;
                 if (map == null) return true;
             }
             if (props == null) return true;
@@ -781,7 +772,7 @@ namespace DMS_Legion.GroundSupport.SupportEffects
                 return false;
             }
 
-            ProcessPendingMechanoidStuns(tickGame, disableTicks);
+            ProcessPendingMechanoidStuns(mapVal, tickGame, disableTicks);
 
             float speed = props.expandSpeedCellsPerTick > 0f ? props.expandSpeedCellsPerTick : 0.5f;
 
@@ -795,7 +786,7 @@ namespace DMS_Legion.GroundSupport.SupportEffects
 
             if (currentRadius >= maxR)
             {
-                FlushPendingMechanoidStuns(disableTicks);
+                ProcessPendingMechanoidStuns(mapVal, tickGame, disableTicks, flush: true);
                 if (props.ringFadeOutTicks > 0)
                 {
                     isFadingOut = true;

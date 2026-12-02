@@ -83,10 +83,38 @@ namespace DMS_Legion
             return now - lastRunTick >= ticksPerInterval;
         }
 
+        internal bool ShouldAttemptNow(Map map, float intervalDays)
+        {
+            return ShouldRunNow(intervalDays) &&
+                map.GetComponent<DMSL_MapComponent_ElisaRecruitmentAgencyCaravan>().CanAttemptNow;
+        }
+
         /// <summary>标记本次已执行</summary>
         public void MarkRun()
         {
             lastRunTick = Find.TickManager.TicksGame;
+        }
+    }
+
+    /// <summary>保存本地图招募代理商队组建失败后的下次尝试时间。</summary>
+    public sealed class DMSL_MapComponent_ElisaRecruitmentAgencyCaravan : MapComponent
+    {
+        private const int FailedArrivalRetryTicks = 15000; // 游戏内 6 小时
+        private int nextAttemptTick;
+
+        public DMSL_MapComponent_ElisaRecruitmentAgencyCaravan(Map map) : base(map) { }
+
+        internal bool CanAttemptNow => Find.TickManager.TicksGame >= nextAttemptTick;
+
+        internal void RecordFailure()
+        {
+            nextAttemptTick = Find.TickManager.TicksGame + FailedArrivalRetryTicks;
+        }
+
+        public override void ExposeData()
+        {
+            base.ExposeData();
+            Scribe_Values.Look(ref nextAttemptTick, "nextAttemptTick", 0);
         }
     }
 }

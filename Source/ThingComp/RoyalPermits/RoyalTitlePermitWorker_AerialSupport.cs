@@ -50,21 +50,7 @@ namespace DMS_Legion.RoyalPermits
             {
                 action = () =>
                 {
-                    var renderer = map.GetComponent<AerialSupportRenderer>();
-                    if (renderer == null)
-                    {
-                        renderer = new AerialSupportRenderer(map);
-                        map.components.Add(renderer);
-                    }
-                    renderer.SetRoyalPermitContext(pawn, def, faction, free);
-                    renderer.SetSelectedSupportType(supportType);
-
-                    JobDef jobDef = (supportType.flightPathType == "CustomLine" || supportType.flightPathType == "MultiTarget")
-                        ? DMSL_JobDefOf.DMSL_AerialSupport_SelectCustomLine
-                        : DMSL_JobDefOf.DMSL_AerialSupport_SelectTarget;
-                    Job job = JobMaker.MakeJob(jobDef);
-                    job.playerForced = true;
-                    pawn.jobs.TryTakeOrderedJob(job, JobTag.Misc);
+                    AerialSupportCoordinator.Instance?.StartSelectionJob(pawn, supportType, def, faction, free);
                 };
             }
 
