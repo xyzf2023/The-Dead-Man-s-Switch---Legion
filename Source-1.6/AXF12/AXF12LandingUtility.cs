@@ -76,8 +76,10 @@ namespace DMS_Legion.AXF12
                 return true;
             }
 
-            foreach (IntVec3 cell in GenRadial.RadialCellsAround(desired, 20f, true))
+            int nearbyCellCount = GenRadial.NumCellsInRadius(20f);
+            for (int i = 1; i < nearbyCellCount; i++)
             {
+                IntVec3 cell = GenRadial.RadialPattern[i] + desired;
                 if (!cell.InBounds(map))
                 {
                     continue;
@@ -90,13 +92,15 @@ namespace DMS_Legion.AXF12
                 }
             }
 
-            // 原停机点附近受阻时搜索全图，绝不把未通过校验的地图中心当成落点。
+            // 按原版径向表的实际边界排除已检查的格子，全图部分仍按行列顺序搜索。
+            int nearbyRadiusSquared = GenRadial.RadialPattern[nearbyCellCount - 1].LengthHorizontalSquared;
             for (int z = 0; z < map.Size.z; z++)
             {
                 for (int x = 0; x < map.Size.x; x++)
                 {
                     var cell = new IntVec3(x, 0, z);
-                    if (CanLandAt(cell, map, shuttleDef, landingRotation))
+                    if ((cell - desired).LengthHorizontalSquared > nearbyRadiusSquared
+                        && CanLandAt(cell, map, shuttleDef, landingRotation))
                     {
                         result = cell;
                         return true;
