@@ -182,13 +182,16 @@ namespace DMS_Legion
 
             public void ExposeData()
             {
-                Scribe_Values.Look(ref targetTile, "targetTile", PlanetTile.Invalid);
-                if (Scribe.mode == LoadSaveMode.LoadingVars && !targetTile.Valid)
+                if (Scribe.mode == LoadSaveMode.LoadingVars && Scribe.loader.curXmlParent["targetTile"] == null)
                 {
-                    // 旧队列只有地表地块编号；新请求保留完整世界层信息。
-                    int legacyTileId = -1;
-                    Scribe_Values.Look(ref legacyTileId, "targetTileId", -1);
+                    // 旧格式只存地表编号，合法的 0 号格会按当时的默认值省略。
+                    int legacyTileId = 0;
+                    Scribe_Values.Look(ref legacyTileId, "targetTileId");
                     targetTile = new PlanetTile(legacyTileId);
+                }
+                else
+                {
+                    Scribe_Values.Look(ref targetTile, "targetTile", PlanetTile.Invalid, forceSave: true);
                 }
                 Scribe_Values.Look(ref remainingTicks, "remainingTicks");
             }
