@@ -2,7 +2,7 @@
 setlocal EnableExtensions DisableDelayedExpansion
 set "ERRORLEVEL="
 
-REM Sync only loadable mod files to RimWorld Mods. Place this file in the mod root.
+REM Sync loadable mod files from this checkout to RimWorld Mods.
 REM Usage: double-click to sync, or pass --preview to list changes only.
 
 set "PREVIEW="
@@ -67,6 +67,8 @@ copy /Y "%SRC%\LoadFolders.xml" "%STAGE%\LoadFolders.xml" >nul
 if errorlevel 1 goto :fail
 
 call :validateStage
+if errorlevel 1 goto :fail
+powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0Scripts\Test-LegionSync.ps1"
 if errorlevel 1 goto :fail
 
 echo.
