@@ -28,7 +28,7 @@
       <!-- 伤害类型：炸弹爆炸伤害 -->
       <damageDef>Bomb</damageDef>
       
-      <!-- 基础伤害数值：360点 -->
+      <!-- 主爆炸基础伤害：100点 -->
       <damageAmountBase>100</damageAmountBase>
       
       <!-- 护甲穿透值：0.77 -->
@@ -37,7 +37,7 @@
       <!-- 移动速度：100单位/秒 -->
       <speed>100</speed>
       
-      <!-- 爆炸半径：15.9格 -->
+      <!-- 主爆炸半径：8.9格 -->
       <explosionRadius>8.9</explosionRadius>
       
       <!-- 是否飞越头顶：是（适用于曲射火炮） -->
@@ -56,14 +56,13 @@
     
     <!-- 组件定义 -->
     <comps>
-      <!-- 眩晕爆炸组件 -->
+      <!-- 主爆炸发生后才触发眩晕，厚顶拦截时仅销毁炮弹。 -->
       <li Class="CompProperties_Explosive">
+        <compClass>DMS_Legion.CompExplosionOnProjectileDetonation</compClass>
         <explosiveRadius>15.9</explosiveRadius> <!-- 眩晕爆炸半径 -->
         <explosiveDamageType>Stun</explosiveDamageType> <!-- 眩晕伤害类型 -->
         <armorPenetrationBase>0.2</armorPenetrationBase> <!-- 眩晕攻击的护甲穿透 -->
         <damageAmountBase>20</damageAmountBase> <!-- 眩晕伤害量 -->
-        <explodeOnDestroyed>true</explodeOnDestroyed> <!-- 被摧毁时爆炸 -->
-        <explodeOnKilled>true</explodeOnKilled> <!-- 被击杀时爆炸 -->
         <doSoundEffects>false</doSoundEffects> <!-- 无额外声音效果 -->
         <doVisualEffects>false</doVisualEffects> <!-- 无额外视觉效果 -->
         <applyDamageToExplosionCellsNeighbors>true</applyDamageToExplosionCellsNeighbors> <!-- 对邻近格子造成伤害 -->

@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project>
+  <!-- BaseIntermediateOutputPath 必须在 Sdk.props 导入之前设置 -->
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>obj_ce\</BaseIntermediateOutputPath>
+  </PropertyGroup>
+
+  <Import Sdk="Microsoft.NET.Sdk" Project="Sdk.props" />
+
+  <PropertyGroup>
+    <RIMWORLD_16_MANAGED Condition="'$(RIMWORLD_16_MANAGED)' == ''">D:\Rimworld_MOD_dev\_References\RimWorld\1.6\1.6.4871_rev590\Managed</RIMWORLD_16_MANAGED>
+    <RIMWORLD_16_HARMONY Condition="'$(RIMWORLD_16_HARMONY)' == ''">D:\steam\steamapps\workshop\content\294100\2009463077\1.6\Assemblies\0Harmony.dll</RIMWORLD_16_HARMONY>
+    <RIMWORLD_16_CE Condition="'$(RIMWORLD_16_CE)' == ''">D:\steam\steamapps\workshop\content\294100\2890901044\Assemblies\CombatExtended.dll</RIMWORLD_16_CE>
+    <TargetFramework>net472</TargetFramework>
+    <OutputType>Library</OutputType>
+    <AssemblyName>DMS_Legion_CE</AssemblyName>
+    <RootNamespace>DMS_Legion</RootNamespace>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <OutputPath>..\1.6\CombatExtended\Assemblies\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+  </PropertyGroup>
+
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="CE\**\*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="0Harmony">
+      <HintPath>$(RIMWORLD_16_HARMONY)</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="Assembly-CSharp">
+      <HintPath>$(RIMWORLD_16_MANAGED)\Assembly-CSharp.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>$(RIMWORLD_16_MANAGED)\UnityEngine.CoreModule.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="DMS_Legion">
+      <HintPath>..\1.6\Assemblies\DMS_Legion.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="CombatExtended">
+      <HintPath>$(RIMWORLD_16_CE)</HintPath>
+      <Private>False</Private>
+    </Reference>
+  </ItemGroup>
+
+  <Import Sdk="Microsoft.NET.Sdk" Project="Sdk.targets" />
+</Project>

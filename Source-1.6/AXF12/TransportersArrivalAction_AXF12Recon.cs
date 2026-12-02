@@ -11,6 +11,7 @@ namespace DMS_Legion.AXF12
         private PlanetTile originTile;
         private PlanetTile targetTile;
         private IntVec3 originCell;
+        private Rot4 originRotation = Rot4.Invalid;
         private string? supportTypeDefName = "DMSL_AerialSupport_AXF12Recon";
         private string? transportShipDefName = "DMSL_AXF12_OffsetConfig";
         private string? worldObjectDefName = "DMSL_AXF12_OffsetConfig_Traveling";
@@ -27,11 +28,13 @@ namespace DMS_Legion.AXF12
             IntVec3 originCell,
             string supportTypeDefName,
             string transportShipDefName,
-            string worldObjectDefName)
+            string worldObjectDefName,
+            Rot4? originRotation = null)
         {
             this.originTile = originTile;
             this.targetTile = targetTile;
             this.originCell = originCell;
+            this.originRotation = originRotation ?? Rot4.Invalid;
             this.supportTypeDefName = supportTypeDefName;
             this.transportShipDefName = transportShipDefName;
             this.worldObjectDefName = worldObjectDefName;
@@ -115,6 +118,7 @@ namespace DMS_Legion.AXF12
             Scribe_Values.Look(ref originTile, "originTile");
             Scribe_Values.Look(ref targetTile, "targetTile");
             Scribe_Values.Look(ref originCell, "originCell");
+            Scribe_Values.Look(ref originRotation, "originRotation", Rot4.Invalid);
             Scribe_Values.Look(ref supportTypeDefName, "supportTypeDefName");
             Scribe_Values.Look(ref transportShipDefName, "transportShipDefName");
             Scribe_Values.Look(ref worldObjectDefName, "worldObjectDefName");
@@ -133,6 +137,7 @@ namespace DMS_Legion.AXF12
 
         public PlanetTile OriginTile => originTile;
         public IntVec3 OriginCell => originCell;
+        public Rot4 OriginRotation => originRotation;
         public string TransportShipDefName => transportShipDefName ?? "DMSL_AXF12_OffsetConfig";
     }
 }

@@ -41,6 +41,8 @@
         <defName>DMSL_Bullet_2AutomatroidHeavyShotgun</defName>
         <!-- 游戏中显示的子弹名称 -->
         <label>机兵重型霰弹枪子弹2</label>
+        <!-- 直击和落地均只在落点触发范围眩晕 -->
+        <thingClass>Projectile_Explosive</thingClass>
         
         <!-- 子弹视觉效果配置 -->
         <graphicData>
@@ -56,8 +58,8 @@
         
         <!-- 子弹弹道和伤害属性 -->
         <projectile>
-  	    	<explosionRadius>1.9</explosionRadius>
-            <!-- 伤害类型：爆炸伤害 -->
+            <explosionRadius>1.9</explosionRadius>
+            <!-- 伤害类型：眩晕 -->
             <damageDef>Stun</damageDef>
             <!-- 基础伤害值：15点 -->
             <damageAmountBase>15</damageAmountBase>

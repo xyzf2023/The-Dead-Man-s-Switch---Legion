@@ -1,7 +1,7 @@
 // ============================================================================
 // 文件：AirSupportOptionReconTarget.cs
 // 说明：空中支援子界面——「请求侦察目标区域」选项
-// 功能：子界面「提供坐标」「返回」；提供坐标后扣10好感、关窗口、唤起世界选点
+// 功能：子界面「提供坐标」「返回」；关窗口后唤起世界选点，成功受理时再扣好感
 // ============================================================================
 
 using RimWorld;
@@ -14,8 +14,6 @@ namespace DMS_Legion
     /// </summary>
     public static class AirSupportOptionReconTarget
     {
-        private const int GoodwillCostBase = 10;
-
         /// <summary>
         /// 将本选项添加到空中支援子节点
         /// </summary>
@@ -35,7 +33,6 @@ namespace DMS_Legion
             provideOpt.action = () =>
             {
                 CommsSupportSubNodeFactory.CloseCommsDialog();
-                Faction.OfPlayer.TryAffectGoodwillWith(faction, -GoodwillCostBase, false, true, null, null);
                 CommsReconTargeting.BeginWorldTargeting(faction);
             };
             promptNode.options.Add(provideOpt);

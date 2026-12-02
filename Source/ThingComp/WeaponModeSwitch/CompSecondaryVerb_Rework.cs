@@ -12,7 +12,6 @@ namespace DMS_Legion
     /// </summary>
     public class CompSecondaryVerb_Rework : ThingComp
     {
-        private Verb? verbInt = null;
         private CompEquippable? compEquippableInt;
         private bool isSecondaryVerbSelected;
 
@@ -51,29 +50,9 @@ namespace DMS_Legion
         /// <summary>
         /// 获取当前装备武器的Pawn
         /// </summary>
-        public Pawn? CasterPawn
-        {
-            get
-            {
-                Thing? caster = Verb?.caster;
-                return caster as Pawn;
-            }
-        }
+        public Pawn? CasterPawn => EquipmentSource?.PrimaryVerb?.caster as Pawn;
 
-        /// <summary>
-        /// 获取武器的PrimaryVerb
-        /// </summary>
-        private Verb? Verb
-        {
-            get
-            {
-                if (verbInt == null)
-                {
-                    verbInt = EquipmentSource?.PrimaryVerb;
-                }
-                return verbInt;
-            }
-        }
+        private static bool ShotInProgress(Verb verb) => verb.WarmingUp || verb.Bursting;
 
         /// <summary>
         /// 生成模式切换按钮的Gizmo
@@ -81,7 +60,9 @@ namespace DMS_Legion
         /// </summary>
         public override IEnumerable<Gizmo> CompGetGizmosExtra()
         {
-            if (CasterPawn == null || CasterPawn.Faction == Faction.OfPlayer)
+            Verb? verb = EquipmentSource?.PrimaryVerb;
+            Pawn? caster = verb?.caster as Pawn;
+            if (caster == null || caster.Faction == Faction.OfPlayer)
             {
                 string commandIcon = IsSecondaryVerbSelected 
                     ? Props.secondaryCommandIcon 
@@ -92,7 +73,7 @@ namespace DMS_Legion
                     commandIcon = "UI/Buttons/Reload";
                 }
 
-                yield return new Command_Action
+                var command = new Command_Action
                 {
                     action = SwitchVerb,
                     defaultLabel = IsSecondaryVerbSelected 
@@ -101,6 +82,11 @@ namespace DMS_Legion
                     defaultDesc = Props.description,
                     icon = ContentFinder<Texture2D>.Get(commandIcon, false)
                 };
+                if (verb != null && ShotInProgress(verb))
+                {
+                    command.Disable("DMSL_WeaponMode_ShotInProgress".Translate());
+                }
+                yield return command;
             }
         }
 
@@ -133,32 +119,20 @@ namespace DMS_Legion
         /// </summary>
         private void SwitchVerb()
         {
-            if (EquipmentSource?.PrimaryVerb == null)
+            Verb? verb = EquipmentSource?.PrimaryVerb;
+            if (verb == null || ShotInProgress(verb))
             {
                 return;
             }
 
-            if (!IsSecondaryVerbSelected)
-            {
-                // 切换到次要模式：使用Props.verbProps
-                EquipmentSource.PrimaryVerb.verbProps = Props.verbProps;
-                isSecondaryVerbSelected = true;
-            }
-            else
-            {
-                // 切换回主模式：使用武器定义中的默认verbs[0]
-                EquipmentSource.PrimaryVerb.verbProps = parent.def.Verbs[0];
-                isSecondaryVerbSelected = false;
-            }
+            isSecondaryVerbSelected = !isSecondaryVerbSelected;
+            verb.verbProps = isSecondaryVerbSelected ? Props.verbProps : parent.def.Verbs[0];
 
             // 清除Verb的缓存字段，确保新参数生效
-            if (Verb != null)
-            {
-                typeof(Verb).GetField("cachedTicksBetweenBurstShots", 
-                    BindingFlags.Instance | BindingFlags.NonPublic)?.SetValue(Verb, null);
-                typeof(Verb).GetField("cachedBurstShotCount", 
-                    BindingFlags.Instance | BindingFlags.NonPublic)?.SetValue(Verb, null);
-            }
+            typeof(Verb).GetField("cachedTicksBetweenBurstShots",
+                BindingFlags.Instance | BindingFlags.NonPublic)?.SetValue(verb, null);
+            typeof(Verb).GetField("cachedBurstShotCount",
+                BindingFlags.Instance | BindingFlags.NonPublic)?.SetValue(verb, null);
         }
 
         /// <summary>

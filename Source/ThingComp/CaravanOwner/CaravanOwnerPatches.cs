@@ -40,38 +40,7 @@ namespace DMSL
     }
 
     /// <summary>
-    /// 放宽「可重组远行队」条件：无当前威胁且地图上有带 CompCaravanOwner 的机械体时也视为可重组。
-    /// </summary>
-    [HarmonyPatch(typeof(FormCaravanComp), "CanFormOrReformCaravanNow", MethodType.Getter)]
-    public static class Patch_FormCaravanComp_CanFormOrReformCaravanNow
-    {
-        [HarmonyPostfix]
-        public static void Postfix(FormCaravanComp __instance, ref bool __result)
-        {
-            if (__result)
-            {
-                return;
-            }
-
-            if (__instance.parent is not MapParent mapParent || !mapParent.HasMap || !__instance.Reform)
-            {
-                return;
-            }
-
-            if (Traverse.Create(__instance).Property("AnyActiveThreatNow").GetValue<bool>())
-            {
-                return;
-            }
-
-            if (CaravanReformUtility.MapHasCaravanOwnerCapablePawn(mapParent.Map))
-            {
-                __result = true;
-            }
-        }
-    }
-
-    /// <summary>
-    /// 放宽「现在可重组」判定，与 CanFormOrReformCaravanNow 一致。
+    /// 原版允许当前地图重组时，己方合格的机械体也可以担任领队。
     /// </summary>
     [HarmonyPatch(typeof(FormCaravanComp), "CanReformNow")]
     public static class Patch_FormCaravanComp_CanReformNow
@@ -147,17 +116,23 @@ namespace DMSL
                 tutorTag = "ReformCaravan",
                 action = () =>
                 {
-                    if (ModsConfig.OdysseyActive &&
-                        mapParent.Map.listerThings.ThingsInGroup(ThingRequestGroup.PassengerShuttle).Any())
-                    {
-                        Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(
-                            "ConfirmLoseShuttle".Translate(),
-                            () => Find.WindowStack.Add(new Dialog_FormCaravan(mapParent.Map, true)),
-                            false, null, WindowLayer.Dialog));
-                        return;
-                    }
+                    void Form() => Find.WindowStack.Add(new Dialog_FormCaravan(mapParent.Map, reform: true));
 
-                    Find.WindowStack.Add(new Dialog_FormCaravan(mapParent.Map, true));
+                    // 原版优先提示会遗留逆重飞船，其次提示客运穿梭机。
+                    if (ModsConfig.OdysseyActive &&
+                        mapParent.Map.listerThings.ThingsOfDef(ThingDefOf.GravEngine).Any())
+                    {
+                        Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation("ConfirmLoseGravship".Translate(), Form));
+                    }
+                    else if (ModsConfig.OdysseyActive &&
+                             mapParent.Map.listerThings.ThingsInGroup(ThingRequestGroup.PassengerShuttle).Any())
+                    {
+                        Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation("ConfirmLoseShuttle".Translate(), Form));
+                    }
+                    else
+                    {
+                        Form();
+                    }
                 }
             };
 

@@ -88,6 +88,8 @@ namespace DMS_Legion
         private Font? _currentCustomFont = null;
         private GUIStyle? _customLabelStyle = null;
         private GUIStyle? _customButtonStyle = null;
+        private GameFont _customStyleGameFont;
+        private readonly Dictionary<TextAnchor, GUIStyle> _systemOutputStylesByAnchor = new();
 
         // 添加调试属性 - 只在界面首次打开时输出
         private bool UseCustomUI_Debug
@@ -269,20 +271,30 @@ namespace DMS_Legion
                 _currentCustomFont = null;
                 _customLabelStyle = null;
                 _customButtonStyle = null;
+                _systemOutputStylesByAnchor.Clear();
                 return;
             }
 
             // 获取自定义字体
-            _currentCustomFont = DMSL_ModSettings.GetFont();
+            Font? font = DMSL_ModSettings.GetFont();
+            GUIStyle sourceStyle = Text.fontStyles[(int)Text.Font];
+            if (font != null && font == _currentCustomFont && _customStyleGameFont == Text.Font
+                && _customLabelStyle != null && _customButtonStyle != null
+                && _customLabelStyle.wordWrap == sourceStyle.wordWrap)
+                return;
+
+            _currentCustomFont = font;
+            _customStyleGameFont = Text.Font;
+            _systemOutputStylesByAnchor.Clear();
 
             if (_currentCustomFont != null)
             {
                 // 创建自定义样式
-                _customLabelStyle = new GUIStyle(Text.fontStyles[(int)Text.Font]);
+                _customLabelStyle = new GUIStyle(sourceStyle);
                 _customLabelStyle.font = _currentCustomFont;
                 _customLabelStyle.alignment = TextAnchor.MiddleCenter;
 
-                _customButtonStyle = new GUIStyle(Text.fontStyles[(int)Text.Font]);
+                _customButtonStyle = new GUIStyle(sourceStyle);
                 _customButtonStyle.font = _currentCustomFont;
                 _customButtonStyle.alignment = TextAnchor.MiddleCenter;
             }
@@ -2115,10 +2127,12 @@ namespace DMS_Legion
 
             if (UseCustomFonts && _customLabelStyle != null)
             {
-                // 创建临时样式，使用正确的对齐方式
-                GUIStyle tempStyle = new GUIStyle(_customLabelStyle);
-                tempStyle.alignment = anchor;
-                GUI.Label(rect, text, tempStyle);
+                if (!_systemOutputStylesByAnchor.TryGetValue(anchor, out GUIStyle? style))
+                {
+                    style = new GUIStyle(_customLabelStyle) { alignment = anchor };
+                    _systemOutputStylesByAnchor.Add(anchor, style);
+                }
+                GUI.Label(rect, text, style);
             }
             else
             {

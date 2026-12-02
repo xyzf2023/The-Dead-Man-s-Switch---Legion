@@ -1,5 +1,5 @@
+using System;
 using System.Collections.Generic;
-using System.Linq;
 using RimWorld;
 using Verse;
 using Verse.AI;
@@ -27,27 +27,18 @@ namespace DMS_Legion
             if (map == null || map.Biome == null || !map.Biome.hasBedrock)
                 return true;
             // 仅做地图级快速判断；有无可用目标由正式派工扫描决定，避免提前枚举一次。
-            return !DeepResourceGridTrackerComponent.HasAnyDeepResource(map);
+            return !HasDrillWork(map);
         }
 
         public override IEnumerable<IntVec3> PotentialWorkCellsGlobal(Pawn pawn)
         {
-            if (pawn == null || pawn.Map == null || pawn.def?.defName != DrillingBargeRaceDefName
+            Map? map = pawn?.Map;
+            if (map?.Biome?.hasBedrock != true || pawn?.def?.defName != DrillingBargeRaceDefName
                 || DMSL_ModSettings.settings?.enableDrillingBargeDeepDrill != true)
-                return Enumerable.Empty<IntVec3>();
+                return Array.Empty<IntVec3>();
 
-            Map map = pawn.Map;
-            if (DMSL_ModSettings.settings?.enableDrillingBargeExperimentalWorkLogic == true)
-            {
-                var cacheComp = DrillingBargeValidDrillCellsCacheComponent.GetOrCreate(map);
-                IReadOnlyList<IntVec3>? cached = cacheComp?.GetCachedCells();
-                if (cached != null)
-                    return cached;
-                return Enumerable.Empty<IntVec3>();
-            }
-
-            // 只提供坐标，让原版先比较距离，再通过 HasJobOnCell 校验可能更近的目标。
-            return GetPotentialDrillCells(map);
+            var cells = DeepResourceGridTrackerComponent.GetPotentialDrillCells(map);
+            return map.GetComponent<DeepResourceGridTrackerComponent>().IncludePendingWorkCells(cells);
         }
 
         public override bool HasJobOnCell(Pawn pawn, IntVec3 c, bool forced = false)
@@ -56,16 +47,32 @@ namespace DMS_Legion
                 return false;
             Map? map = pawn.Map;
             if (DMSL_ModSettings.settings?.enableDrillingBargeDeepDrill != true
-                || map == null || !CanDrillAt(c, map) || c.IsForbidden(pawn))
+                || map == null || !IsValidStationForPawn(c, map, pawn))
                 return false;
-            if (!c.InAllowedArea(pawn))
-                return false;
-            if (!CellHasValuableDeepResource(c, map, pawn))
+            if (!HasDrillWorkAt(c, map, pawn))
                 return false;
             if (!pawn.CanReserve(c, 1, -1, null, forced))
                 return false;
             return pawn.CanReach(c, PathEndMode.OnCell, MaxPathDanger(pawn));
         }
+
+        internal static bool HasDrillWork(Map map) => DeepResourceGridTrackerComponent.HasAnyDeepResource(map)
+            || map.GetComponent<DeepResourceGridTrackerComponent>().HasPendingPortions;
+
+        internal static bool HasDrillWorkAt(IntVec3 center, Map map, Pawn pawn)
+        {
+            var tracker = map.GetComponent<DeepResourceGridTrackerComponent>();
+            return tracker?.HasReadyPortionNear(center, pawn) == true
+                || TryGetDeepResource(center, map, out _, out _, out _, applyExclusions: true, pendingTracker: tracker);
+        }
+
+        private static bool IsValidStationForPawn(IntVec3 center, Map map, Pawn pawn) =>
+            CanDrillAt(center, map) && !center.IsForbidden(pawn) && center.InAllowedArea(pawn);
+
+        internal static bool CanUseDeliveryCenter(IntVec3 center, Map map, Pawn pawn) =>
+            IsValidStationForPawn(center, map, pawn)
+            && pawn.CanReserve(center, 1, -1, null, false)
+            && pawn.CanReach(center, PathEndMode.OnCell, Danger.Deadly);
 
         public override Job JobOnCell(Pawn pawn, IntVec3 cell, bool forced = false)
         {
@@ -99,7 +106,11 @@ namespace DMS_Legion
         /// 保留原有排除语义：第一个深矿被排除时，本次查询失败，不继续选择后面的矿物。
         /// </summary>
         public static bool TryGetDeepResource(IntVec3 center, Map map, out ThingDef resourceDef,
-            out int countPresent, out IntVec3 resourceCell, bool applyExclusions = true)
+            out int countPresent, out IntVec3 resourceCell, bool applyExclusions = true) =>
+            TryGetDeepResource(center, map, out resourceDef, out countPresent, out resourceCell, applyExclusions, null);
+
+        internal static bool TryGetDeepResource(IntVec3 center, Map map, out ThingDef resourceDef,
+            out int countPresent, out IntVec3 resourceCell, bool applyExclusions, DeepResourceGridTrackerComponent? pendingTracker)
         {
             resourceDef = null!;
             countPresent = 0;
@@ -120,6 +131,9 @@ namespace DMS_Legion
                     continue;
                 if (applyExclusions && CompDrillingBargeDeepResourceOverlay.IsExcludedDeepResource(def))
                     return false;
+                // 现有批次交完之前，不再为同一矿格开新批次。
+                if (pendingTracker?.HasPendingPortionAt(c) == true)
+                    continue;
 
                 resourceDef = def;
                 countPresent = count;
@@ -136,14 +150,6 @@ namespace DMS_Legion
                 return false;
             TerrainAffordanceDef? affordance = ThingDefOf.DeepDrill?.terrainAffordanceNeeded;
             return affordance == null || cell.GetAffordances(map).Contains(affordance);
-        }
-
-        private static IEnumerable<IntVec3> GetPotentialDrillCells(Map map)
-        {
-            if (map?.Biome == null || !map.Biome.hasBedrock)
-                yield break;
-            for (int i = 0; i < map.cellIndices.NumGridCells; i++)
-                yield return map.cellIndices.IndexToCell(i);
         }
     }
 }

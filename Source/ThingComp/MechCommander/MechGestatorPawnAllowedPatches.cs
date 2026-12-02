@@ -6,27 +6,20 @@ using Verse.AI;
 namespace DMS_Legion
 {
     /// <summary>
-    /// 当分配到的账单为「培育 Commander」时，禁止 Commander 接单；
-    /// 培育器上其他账单（如培育其他机械体）仍可由 Commander 执行。
+    /// 在逐账单资格筛选时禁止指挥官组装指挥官，让派工循环继续检查后续账单。
     /// </summary>
-    [HarmonyPatch(typeof(WorkGiver_DoBill), nameof(WorkGiver_DoBill.JobOnThing))]
-    public static class Patch_WorkGiver_DoBill_JobOnThing_Gestation
+    [HarmonyPatch(typeof(Bill), nameof(Bill.PawnAllowedToStartAnew))]
+    public static class Patch_Bill_PawnAllowedToStartAnew_Gestation
     {
-        [HarmonyPostfix]
-        public static void Postfix(Pawn pawn, ref Job? __result)
+        [HarmonyPrefix]
+        public static bool Prefix(Bill __instance, Pawn p, ref bool __result)
         {
-            if (__result == null || pawn == null)
-                return;
+            if (!MechGestatorRecipeUtility.IsCommanderDisabledForGestation(__instance.recipe, p))
+                return true;
 
-            if (__result.bill is not Bill_Production bill || bill.recipe == null)
-                return;
-
-            if (!MechGestatorRecipeUtility.IsCommanderDisabledForGestation(bill.recipe, pawn))
-                return;
-
-            __result = null;
-            if (bill.PawnRestriction == pawn)
-                bill.SetAnyPawnRestriction();
+            __result = false;
+            JobFailReason.Is(MechGestatorRecipeUtility.GetCommanderDisabledReasonKey(__instance.recipe).Translate(), __instance.Label);
+            return false;
         }
     }
 }

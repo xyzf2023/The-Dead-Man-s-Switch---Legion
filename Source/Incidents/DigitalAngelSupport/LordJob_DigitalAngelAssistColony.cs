@@ -5,6 +5,8 @@
 // ============================================================================
 
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+using HarmonyLib;
 using RimWorld;
 using Verse;
 using Verse.AI;
@@ -14,6 +16,15 @@ namespace DMS_Legion.Incidents.DigitalAngelSupport
 {
     public class LordJob_DigitalAngelAssistColony : LordJob_AssistColony
     {
+        private sealed class AnimalCandidateSnapshot
+        {
+            public IReadOnlyList<Pawn> animals = System.Array.Empty<Pawn>();
+            public bool dirty = true;
+        }
+
+        private static readonly ConditionalWeakTable<MapPawns, AnimalCandidateSnapshot> animalCandidates =
+            new ConditionalWeakTable<MapPawns, AnimalCandidateSnapshot>();
+
         public LordJob_DigitalAngelAssistColony()
         {
         }
@@ -57,18 +68,46 @@ namespace DMS_Legion.Incidents.DigitalAngelSupport
         }
 
         /// <summary>
-        /// 扫描地图上的合法猎杀人类动物；后续可在此加入 300 tick 缓存供 JobGiver 复用。
+        /// 共享地图中动物的有序快照；精神状态、阵营、倒地等可变条件仍由每次查询即时检查。
         /// </summary>
+        internal static IReadOnlyList<Pawn> GetSpawnedAnimalCandidates(Map map)
+        {
+            MapPawns? mapPawns = map.mapPawns;
+            if (mapPawns == null)
+                return System.Array.Empty<Pawn>();
+
+            AnimalCandidateSnapshot snapshot = animalCandidates.GetValue(mapPawns, _ => new AnimalCandidateSnapshot());
+            if (!snapshot.dirty)
+                return snapshot.animals;
+
+            var animals = new List<Pawn>();
+            IReadOnlyList<Pawn> spawned = mapPawns.AllPawnsSpawned;
+            for (int i = 0; i < spawned.Count; i++)
+                if (spawned[i].RaceProps?.Animal == true)
+                    animals.Add(spawned[i]);
+
+            // 替换快照而非修改旧列表；嵌套查询或注册通知不会破坏正在遍历的候选。
+            snapshot.animals = animals;
+            snapshot.dirty = false;
+            return animals;
+        }
+
+        internal static void InvalidateAnimalCandidates(MapPawns mapPawns)
+        {
+            if (animalCandidates.TryGetValue(mapPawns, out AnimalCandidateSnapshot? snapshot))
+            {
+                snapshot.dirty = true;
+                snapshot.animals = System.Array.Empty<Pawn>();
+            }
+        }
+
         internal static void ForEachValidManhunterAnimal(Map map, System.Action<Pawn> action)
         {
-            IReadOnlyList<Pawn>? spawned = map.mapPawns?.AllPawnsSpawned;
-            if (spawned == null)
-                return;
-
-            for (int i = 0; i < spawned.Count; i++)
+            IReadOnlyList<Pawn> animals = GetSpawnedAnimalCandidates(map);
+            for (int i = 0; i < animals.Count; i++)
             {
-                Pawn pawn = spawned[i];
-                if (IsValidManhunterAnimal(pawn))
+                Pawn pawn = animals[i];
+                if (pawn.Map == map && IsValidManhunterAnimal(pawn))
                     action(pawn);
             }
         }
@@ -94,6 +133,17 @@ namespace DMS_Legion.Incidents.DigitalAngelSupport
             return defName == "Manhunter" ||
                    defName == "ManhunterPermanent" ||
                    defName.Contains("Manhunter");
+        }
+    }
+
+    // 原版在已生成 Pawn 列表增删后、通知 UI 前调用此方法；同 tick 出生、销毁和换图立即失效。
+    [HarmonyPatch(typeof(MapPawns), "DoListChangedNotifications")]
+    internal static class DigitalAngelAnimalCandidatesChangedPatch
+    {
+        [HarmonyPrefix]
+        private static void Prefix(MapPawns __instance)
+        {
+            LordJob_DigitalAngelAssistColony.InvalidateAnimalCandidates(__instance);
         }
     }
 }

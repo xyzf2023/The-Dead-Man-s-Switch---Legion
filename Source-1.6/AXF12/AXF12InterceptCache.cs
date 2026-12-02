@@ -16,6 +16,7 @@ namespace DMS_Legion.AXF12
         public Map? OriginMap;
         public PlanetTile OriginTile = PlanetTile.Invalid;
         public IntVec3 OriginCell;
+        public Rot4 OriginRotation = Rot4.Invalid;
         public int EndTick;
         public Map? TargetMap;
         public string TransportShipDefName = "DMSL_AXF12_OffsetConfig";
@@ -26,6 +27,7 @@ namespace DMS_Legion.AXF12
             Scribe_References.Look(ref OriginMap, "originMap");
             Scribe_Values.Look(ref OriginTile, "originTile", PlanetTile.Invalid);
             Scribe_Values.Look(ref OriginCell, "originCell");
+            Scribe_Values.Look(ref OriginRotation, "originRotation", Rot4.Invalid);
             Scribe_Values.Look(ref EndTick, "endTick");
             Scribe_References.Look(ref TargetMap, "targetMap");
             Scribe_Values.Look(ref TransportShipDefName, "transportShipDefName", "DMSL_AXF12_OffsetConfig");
@@ -44,6 +46,7 @@ namespace DMS_Legion.AXF12
         public Map? OriginMap;
         public PlanetTile OriginTile = PlanetTile.Invalid;
         public IntVec3 OriginCell;
+        public Rot4 OriginRotation = Rot4.Invalid;
         public int EndTick;
         public string TransportShipDefName = "DMSL_AXF12_OffsetConfig";
         // 旧存档的 pendingLandings 全部来自成功拦截，缺字段时仍应受损。
@@ -61,6 +64,7 @@ namespace DMS_Legion.AXF12
             Scribe_References.Look(ref OriginMap, "originMap");
             Scribe_Values.Look(ref OriginTile, "originTile", PlanetTile.Invalid);
             Scribe_Values.Look(ref OriginCell, "originCell");
+            Scribe_Values.Look(ref OriginRotation, "originRotation", Rot4.Invalid);
             Scribe_Values.Look(ref EndTick, "endTick");
             Scribe_Values.Look(ref TransportShipDefName, "transportShipDefName", "DMSL_AXF12_OffsetConfig");
             Scribe_Values.Look(ref ApplyInterceptDurabilityDamage, "applyInterceptDurabilityDamage", true);
@@ -127,7 +131,8 @@ namespace DMS_Legion.AXF12
         }
 
         public AXF12PendingLandingEntry QueueLanding(List<ActiveTransporterInfo> transporters, Map? originMap,
-            PlanetTile originTile, IntVec3 originCell, string shipDefName, bool applyDamage = false)
+            PlanetTile originTile, IntVec3 originCell, string shipDefName, bool applyDamage = false,
+            Rot4? originRotation = null)
         {
             var existing = pendingLandings.FirstOrDefault(p => p.Transporters.Any(transporters.Contains));
             if (existing != null)
@@ -144,6 +149,7 @@ namespace DMS_Legion.AXF12
                 OriginMap = originMap,
                 OriginTile = originTile,
                 OriginCell = originCell,
+                OriginRotation = originRotation ?? Rot4.Invalid,
                 TransportShipDefName = shipDefName,
                 EndTick = Find.TickManager.TicksGame,
                 ApplyInterceptDurabilityDamage = applyDamage
@@ -202,7 +208,7 @@ namespace DMS_Legion.AXF12
                 {
                     // 先接管返航内容，取消空袭或发信异常也不能丢掉飞机。
                     var pending = QueueLanding(entry.Transporters, entry.OriginMap,
-                        entry.OriginTile, entry.OriginCell, entry.TransportShipDefName);
+                        entry.OriginTile, entry.OriginCell, entry.TransportShipDefName, originRotation: entry.OriginRotation);
                     entries.RemoveAt(i);
                     entry.Transporters.Clear();
                     if (AXF12LandingUtility.IsLoadedMap(entry.TargetMap)
@@ -251,7 +257,8 @@ namespace DMS_Legion.AXF12
                     {
                         landed = TransportersArrivalAction_AXF12Return.TryDoLandingAtMap(
                             pending.Transporters, map, pending.OriginCell, pending.TransportShipDefName,
-                            pending.ApplyInterceptDurabilityDamage, pending.FailedLandingAttempts, out failureReason);
+                            pending.ApplyInterceptDurabilityDamage, pending.FailedLandingAttempts, out failureReason,
+                            pending.OriginRotation);
                     }
                 }
                 catch (Exception ex)

@@ -41,7 +41,7 @@ namespace DMS_Legion.Incidents.EngineerArrival
         public override void CompPostTick(ref float severityAdjustment)
         {
             base.CompPostTick(ref severityAdjustment);
-            if (Pawn == null || !Pawn.Spawned || exitJobGiven)
+            if (Pawn == null || !Pawn.Spawned)
                 return;
 
             // 已被玩家控制时终止游荡/离图流程
@@ -50,6 +50,9 @@ namespace DMS_Legion.Incidents.EngineerArrival
                 TerminateWandering();
                 return;
             }
+
+            if (exitJobGiven)
+                return;
 
             if (Pawn.mindState.exitMapAfterTick >= 0 && Find.TickManager.TicksGame > Pawn.mindState.exitMapAfterTick)
             {
@@ -87,10 +90,16 @@ namespace DMS_Legion.Incidents.EngineerArrival
         /// <summary>
         /// 机械体从未受控转为受控后终止游荡/离图流程，移除 Hediff 并退出 Lord
         /// </summary>
-        private void TerminateWandering()
+        /// <returns>是否取消了事件已经发出的离图任务。</returns>
+        internal bool TerminateWandering()
         {
             if (Pawn == null)
-                return;
+                return false;
+
+            bool cancelExitJob = exitJobGiven && Pawn.CurJob?.exitMapOnArrival == true;
+            exitJobGiven = false;
+            if (Pawn.mindState != null)
+                Pawn.mindState.exitMapAfterTick = -1;
 
             Lord lord = Pawn.GetLord();
             if (lord != null && (lord.LordJob is LordJob_WanderMapEdge || lord.LordJob is LordJob_ExitMapBest))
@@ -99,6 +108,9 @@ namespace DMS_Legion.Incidents.EngineerArrival
             }
 
             Pawn.health.RemoveHediff(parent);
+            if (cancelExitJob)
+                Pawn.jobs?.EndCurrentJob(JobCondition.InterruptForced);
+            return cancelExitJob;
         }
 
         public override void CompPostPostRemoved()

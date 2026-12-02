@@ -24,6 +24,8 @@ namespace DMS_Legion
             AccessTools.Method(typeof(Pawn_MechanitorTracker), "Notify_ControlGroupAmountMayChanged");
 
         private int _cachedBandwidth;
+        // 派生缓存不存档；首次重算强制同步控制组，兼容旧档及已完成研究的存档。
+        private int _lastNotifiedControlGroups = -1;
         private HediffStage? _curStage;
 
         public override bool ShouldRemove => _cachedBandwidth == 0;
@@ -73,13 +75,15 @@ namespace DMS_Legion
         private void RecacheBandwidth()
         {
             int prev = _cachedBandwidth;
+            int previousControlGroups = _lastNotifiedControlGroups;
             ThingDef? amplifierDef = DefDatabase<ThingDef>.GetNamed("DMSL_Building_BandwidthAmplifier", false);
             if (amplifierDef == null)
             {
                 _cachedBandwidth = 0;
+                _lastNotifiedControlGroups = 0;
                 _curStage = null;
                 pawn.mechanitor?.Notify_BandwidthChanged();
-                if (prev >= 20 && pawn.mechanitor != null)
+                if (previousControlGroups != 0 && pawn.mechanitor != null)
                     NotifyControlGroupAmountMayChanged(pawn.mechanitor);
                 return;
             }
@@ -87,7 +91,7 @@ namespace DMS_Legion
             bool hasResearch = DMSL_GameComponent_ClusterTransceiverResearchCache.GetOrCreate()?.ClusterTransceiverCompleted == true;
             int bandwidthPerBuilding = hasResearch ? 3 : 2;
 
-            _cachedBandwidth = 0;
+            int totalBandwidth = 0;
 
             List<Map> maps = Find.Maps;
             for (int i = 0; i < maps.Count; i++)
@@ -103,15 +107,18 @@ namespace DMS_Legion
                     var buffer = b.TryGetComp<CompBandwidthAmplifierBuffer>();
                     if (buffer == null || !buffer.AllowBandwidth)
                         continue;
-                    _cachedBandwidth += bandwidthPerBuilding;
+                    totalBandwidth += bandwidthPerBuilding;
                 }
             }
 
-            if (prev != _cachedBandwidth)
+            _cachedBandwidth = totalBandwidth;
+            int controlGroups = _cachedBandwidth >= 20 ? (hasResearch ? 3 : 1) : 0;
+            _lastNotifiedControlGroups = controlGroups;
+            if (prev != _cachedBandwidth || previousControlGroups != controlGroups)
             {
                 _curStage = null;
                 pawn.mechanitor?.Notify_BandwidthChanged();
-                if ((prev >= 20) != (_cachedBandwidth >= 20) && pawn.mechanitor != null)
+                if (previousControlGroups != controlGroups && pawn.mechanitor != null)
                     NotifyControlGroupAmountMayChanged(pawn.mechanitor);
             }
         }
@@ -126,6 +133,11 @@ namespace DMS_Legion
         {
             base.ExposeData();
             Scribe_Values.Look(ref _cachedBandwidth, "cachedBandwidth", 0);
+            if (Scribe.mode == LoadSaveMode.PostLoadInit)
+            {
+                _curStage = null;
+                _lastNotifiedControlGroups = -1;
+            }
         }
     }
 }

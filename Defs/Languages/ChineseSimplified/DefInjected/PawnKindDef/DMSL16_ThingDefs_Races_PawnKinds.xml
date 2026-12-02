@@ -14,7 +14,7 @@
   <DMSL_Mech_SpecialPolice.label>特种警察</DMSL_Mech_SpecialPolice.label>
   <DMSL_Mech_DesignatedMarksman.label>精确射手</DMSL_Mech_DesignatedMarksman.label>
   <DMSL_Mech_ArmoredGrenadiers.label>装甲掷弹兵</DMSL_Mech_ArmoredGrenadiers.label>
-  <DMS_Mech_DoctorFrame.label>医护框架</DMS_Mech_DoctorFrame.label>
-  <DMS_Mech_AgriculturalFrame.label>农业框架</DMS_Mech_AgriculturalFrame.label>
-  <DMS_Mech_DrillingBarge.label>钻井驳机</DMS_Mech_DrillingBarge.label>
+  <DMSL_Mech_DoctorFrame.label>医护框架</DMSL_Mech_DoctorFrame.label>
+  <DMSL_Mech_AgriculturalFrame.label>农业框架</DMSL_Mech_AgriculturalFrame.label>
+  <DMSL_Mech_DrillingBarge.label>钻井驳机</DMSL_Mech_DrillingBarge.label>
 </LanguageData>

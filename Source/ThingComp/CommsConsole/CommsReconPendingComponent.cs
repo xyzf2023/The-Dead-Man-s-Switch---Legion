@@ -25,6 +25,7 @@ namespace DMS_Legion
         private List<PendingRecon> pendingRecons = new List<PendingRecon>();
 
         private const string ArmyReconDefName = "DMSL_AerialSupport_ArmyRecon";
+        private const int GoodwillCostBase = 10;
 
         public CommsReconPendingComponent(Game game)
         {
@@ -42,20 +43,50 @@ namespace DMS_Legion
         /// </summary>
         public void Schedule(PlanetTile targetTile)
         {
-            Schedule(targetTile.tileId);
+            TrySchedule(targetTile);
         }
 
-        public void Schedule(int targetTileId)
+        public bool TrySchedule(PlanetTile targetTile) => TrySchedule(targetTile, faction: null);
+
+        internal bool TrySchedulePaid(PlanetTile targetTile, Faction? faction)
         {
+            return faction != null && TrySchedule(targetTile, faction);
+        }
+
+        private bool TrySchedule(PlanetTile targetTile, Faction? faction)
+        {
+            if (!targetTile.Valid || Find.WorldObjects.MapParentAt(targetTile)?.def?.canHaveMap != true ||
+                DefDatabase<AerialSupportTypeDef>.GetNamedSilentFail(ArmyReconDefName) == null)
+                return false;
+
+            if (faction != null)
+            {
+                Faction? player = Faction.OfPlayer;
+                if (player == null || faction.HostileTo(player))
+                    return false;
+
+                // 原版在好感触及下限时也可能返回成功。确认实际扣除后才登记请求。
+                int previousGoodwill = player.BaseGoodwillWith(faction);
+                if (!player.TryAffectGoodwillWith(faction, -GoodwillCostBase, false, true, null, null) ||
+                    player.BaseGoodwillWith(faction) >= previousGoodwill)
+                    return false;
+            }
+
             int remainingTicks = Rand.Range(300, 901);
             pendingRecons.Add(new PendingRecon
             {
-                targetTileId = targetTileId,
+                targetTile = targetTile,
                 remainingTicks = remainingTicks
             });
 
             int seconds = Mathf.CeilToInt(remainingTicks / 60f);
             Messages.Message("DMSL_Comms_ReconEtaMessage".Translate(seconds), MessageTypeDefOf.NeutralEvent);
+            return true;
+        }
+
+        public void Schedule(int targetTileId)
+        {
+            Schedule(new PlanetTile(targetTileId));
         }
 
         public override void GameComponentTick()
@@ -75,13 +106,13 @@ namespace DMS_Legion
                 }
 
                 pendingRecons.RemoveAt(i);
-                ExecuteRecon(entry.targetTileId);
+                ExecuteRecon(entry.targetTile);
             }
         }
 
-        private static void ExecuteRecon(int targetTileId)
+        private static void ExecuteRecon(PlanetTile targetTile)
         {
-            MapParent? mapParent = Find.WorldObjects.MapParentAt(targetTileId);
+            MapParent? mapParent = Find.WorldObjects.MapParentAt(targetTile);
             if (mapParent == null)
             {
                 Log.Error("[DMS_Legion] CommsReconPendingComponent 目标地点没有可生成地图的世界对象。");
@@ -140,17 +171,28 @@ namespace DMS_Legion
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
             {
                 pendingRecons ??= new List<PendingRecon>();
+                pendingRecons.RemoveAll(entry => !entry.targetTile.Valid);
             }
         }
 
         private struct PendingRecon : IExposable
         {
-            public int targetTileId;
+            public PlanetTile targetTile;
             public int remainingTicks;
 
             public void ExposeData()
             {
-                Scribe_Values.Look(ref targetTileId, "targetTileId");
+                if (Scribe.mode == LoadSaveMode.LoadingVars && Scribe.loader.curXmlParent["targetTile"] == null)
+                {
+                    // 旧格式只存地表编号，合法的 0 号格会按当时的默认值省略。
+                    int legacyTileId = 0;
+                    Scribe_Values.Look(ref legacyTileId, "targetTileId");
+                    targetTile = new PlanetTile(legacyTileId);
+                }
+                else
+                {
+                    Scribe_Values.Look(ref targetTile, "targetTile", PlanetTile.Invalid, forceSave: true);
+                }
                 Scribe_Values.Look(ref remainingTicks, "remainingTicks");
             }
         }

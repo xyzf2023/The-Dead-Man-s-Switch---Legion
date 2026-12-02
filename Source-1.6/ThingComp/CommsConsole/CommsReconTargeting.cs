@@ -60,8 +60,13 @@ namespace DMS_Legion
                 return false;
             }
 
+            if (CommsReconPendingComponent.Instance?.TrySchedulePaid(target.Tile, faction) != true)
+            {
+                Messages.Message("DMSL_AerialSupport_RequestChanged".Translate(), MessageTypeDefOf.RejectInput);
+                return false;
+            }
+
             Find.WorldTargeter.StopTargeting();
-            CommsReconPendingComponent.Instance?.Schedule(target.Tile.tileId);
             return true;
         }
 

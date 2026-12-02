@@ -63,8 +63,8 @@ namespace DMS_Legion.Incidents.ElectronicAngel
         {
             action = () =>
             {
-                TryExecuteVanillaManInBlack();
-                Find.LetterStack.RemoveLetter(this);
+                if (TryExecuteVanillaManInBlack())
+                    Find.LetterStack.RemoveLetter(this);
             },
             resolveTree = true
         };
@@ -82,19 +82,20 @@ namespace DMS_Legion.Incidents.ElectronicAngel
             incidentDef.Worker.TryExecute(parms);
         }
 
-        private void TryExecuteVanillaManInBlack()
+        private bool TryExecuteVanillaManInBlack()
         {
-            if (triggerMap == null || !Find.Maps.Contains(triggerMap))
-                return;
+            if (triggerMap == null || !Find.Maps.Contains(triggerMap) || !triggerMap.IsPlayerHome)
+                return false;
             IncidentDef incidentDef = DefDatabase<IncidentDef>.GetNamedSilentFail("StrangerInBlackJoin");
             if (incidentDef?.Worker == null)
-                return;
+                return false;
 
             IncidentParms parms = StorytellerUtility.DefaultParmsNow(incidentDef.category, triggerMap);
             parms.target = triggerMap;
-            if (!incidentDef.Worker.CanFireNow(parms))
-                return;
-            incidentDef.Worker.TryExecute(parms);
+            // 发出选择信时已记录这次事件的冷却；这里继续原事件，不重新申请触发资格。
+            // 原版 Worker 仍会检查入口格，暂时无法生成时保留信件供玩家重试。
+            return Patch_IncidentWorker_WandererJoin_TryExecuteWorker_ElectronicAngel
+                .TryExecuteVanillaContinuation(incidentDef.Worker, parms);
         }
 
         public override void ExposeData()

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using RimWorld;
 using Verse;
@@ -40,9 +41,9 @@ namespace DMS_Legion.GroundSupport.SupportEffects
                     {
                         fire.TakeDamage(dinfo);
                     }
-                    catch
+                    catch (Exception ex)
                     {
-                        // 单格灭火失败不影响波纹继续
+                        AerialSupportWaveErrorLog.Report("消防泡沫", "灭火", fire, map, cell, ex);
                     }
                 }
             }
@@ -60,9 +61,9 @@ namespace DMS_Legion.GroundSupport.SupportEffects
             {
                 FilthMaker.TryMakeFilth(cell, map, ThingDefOf.Filth_FireFoam, 1, FilthSourceFlags.None, shouldPropagate: false);
             }
-            catch
+            catch (Exception ex)
             {
-                // 污渍生成失败不影响灭火
+                AerialSupportWaveErrorLog.Report("消防泡沫", "铺设泡沫", "Filth_FireFoam", null, map, cell, ex);
             }
         }
     }

@@ -47,6 +47,7 @@ namespace DMS_Legion.AXF12
 
             PlanetTile originTile;
             IntVec3 originCell;
+            Rot4 originRotation;
             string shipDefName;
             int loiterTicks;
             var comp = __instance.GetComponent<WorldObjectComp_AXF12ReconTravel>();
@@ -54,6 +55,7 @@ namespace DMS_Legion.AXF12
             {
                 originTile = bombingAction.OriginTile;
                 originCell = bombingAction.OriginCell;
+                originRotation = bombingAction.OriginRotation;
                 shipDefName = bombingAction.TransportShipDefName;
                 loiterTicks = bombingAction.RequiredLoiterTicks;
             }
@@ -61,6 +63,7 @@ namespace DMS_Legion.AXF12
             {
                 originTile = reconAction.OriginTile;
                 originCell = reconAction.OriginCell;
+                originRotation = reconAction.OriginRotation;
                 shipDefName = reconAction.TransportShipDefName;
                 loiterTicks = comp?.Props.loiterTicks ?? 1200;
             }
@@ -72,12 +75,13 @@ namespace DMS_Legion.AXF12
             // 返航状态必须先于侦察生成地图、关系变化和轰炸调度生效。
             if (comp != null)
             {
-                comp.BeginLoiter(originTile, originCell, shipDefName, loiterTicks);
+                comp.BeginLoiter(originTile, originCell, shipDefName, loiterTicks, originRotation);
                 __instance.arrivalAction = null;
             }
             else
             {
-                AXF12InterceptCache.GetOrCreate().QueueLanding(transporters, null, originTile, originCell, shipDefName);
+                AXF12InterceptCache.GetOrCreate().QueueLanding(transporters, null, originTile, originCell, shipDefName,
+                    originRotation: originRotation);
                 FinishTransfer(__instance, transporters);
                 Log.Warning("[DMS_Legion][AXF12] 飞行对象缺少返航组件，已转入安全返航队列。");
                 return false;

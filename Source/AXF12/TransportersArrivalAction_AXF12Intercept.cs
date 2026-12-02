@@ -13,6 +13,7 @@ namespace DMS_Legion.AXF12
         private Map? targetMap;
         private PlanetTile originTile = PlanetTile.Invalid;
         private IntVec3 originCell = IntVec3.Invalid;
+        private Rot4 originRotation = Rot4.Invalid;
         private string transportShipDefName = "DMSL_AXF12_OffsetConfig";
 
         // 拦截在缓存中结算，不需要为抵达位置生成地图。
@@ -23,11 +24,12 @@ namespace DMS_Legion.AXF12
         }
 
         public TransportersArrivalAction_AXF12Intercept(Map originMap, IntVec3 originCell,
-            Map targetMap, string transportShipDefName)
+            Map targetMap, string transportShipDefName, Rot4? originRotation = null)
         {
             this.originMap = originMap;
             originTile = originMap.Tile;
             this.originCell = originCell;
+            this.originRotation = originRotation ?? Rot4.Invalid;
             this.targetMap = targetMap;
             this.transportShipDefName = transportShipDefName;
         }
@@ -45,6 +47,7 @@ namespace DMS_Legion.AXF12
                 OriginMap = originMap,
                 OriginTile = originTile,
                 OriginCell = originCell,
+                OriginRotation = originRotation,
                 TargetMap = targetMap,
                 EndTick = Find.TickManager.TicksGame + delayTicks,
                 TransportShipDefName = transportShipDefName
@@ -64,6 +67,7 @@ namespace DMS_Legion.AXF12
             Scribe_References.Look(ref targetMap, "targetMap");
             Scribe_Values.Look(ref originTile, "originTile", PlanetTile.Invalid);
             Scribe_Values.Look(ref originCell, "originCell", IntVec3.Invalid);
+            Scribe_Values.Look(ref originRotation, "originRotation", Rot4.Invalid);
             Scribe_Values.Look(ref transportShipDefName, "transportShipDefName", "DMSL_AXF12_OffsetConfig");
         }
     }

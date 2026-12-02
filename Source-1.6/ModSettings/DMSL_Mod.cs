@@ -137,9 +137,6 @@ namespace DMS_Legion
             // 杂项
             listing.Label("DMSL_Settings_MiscSection".Translate());
             listing.GapLine();
-            listing.CheckboxLabeled("DMSL_Settings_EnableDrillingBargeExperimentalWorkLogic".Translate(),
-                ref settings.enableDrillingBargeExperimentalWorkLogic,
-                "DMSL_Settings_EnableDrillingBargeExperimentalWorkLogic_Desc".Translate());
             listing.CheckboxLabeled("DMSL_Settings_EnableExtraStopReconOption".Translate(),
                 ref settings.enableExtraStopReconOption,
                 "DMSL_Settings_EnableExtraStopReconOption_Desc".Translate());
@@ -164,8 +161,11 @@ namespace DMS_Legion
                 settings.playNuclearStrikeAudioVisual = true;
                 settings.playIEDDetonateSound = true;
                 settings.enableDrillingBargeDeepDrill = true;
+                settings.enableElectronicAngelSupport = true;
+                settings.electronicAngelNoStorytellerLimit = false;
+                settings.enableUnknownMechSupport = true;
+                settings.unknownMechNoStorytellerLimit = false;
                 settings.enableRaphaelExtraQuest = true;
-                settings.enableDrillingBargeExperimentalWorkLogic = false;
                 settings.enableExtraStopReconOption = true;
                 settings.autoAddDigitalAngelFaction = true;
                 settings.enableTankCrushEffect = false;

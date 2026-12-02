@@ -14,10 +14,31 @@ namespace DMS_Legion.Incidents.ElectronicAngel
     [HarmonyPatch(typeof(IncidentWorker_WandererJoin), "TryExecuteWorker")]
     public static class Patch_IncidentWorker_WandererJoin_TryExecuteWorker_ElectronicAngel
     {
+        [System.ThreadStatic]
+        private static IncidentParms? vanillaContinuationParms;
+
+        /// <summary>继续这封选择信已受理的黑衣人事件，仅为本次参数旁路电子天使拦截。</summary>
+        internal static bool TryExecuteVanillaContinuation(IncidentWorker worker, IncidentParms parms)
+        {
+            IncidentParms? previous = vanillaContinuationParms;
+            vanillaContinuationParms = parms;
+            try
+            {
+                return worker.TryExecute(parms);
+            }
+            finally
+            {
+                vanillaContinuationParms = previous;
+            }
+        }
+
         public static bool Prefix(IncidentWorker_WandererJoin __instance, ref bool __result, IncidentParms parms)
         {
             // 只拦截黑衣人事件 StrangerInBlackJoin，其余 WandererJoin 保持原样
             if (__instance.def == null || __instance.def.defName != "StrangerInBlackJoin")
+                return true;
+
+            if (ReferenceEquals(parms, vanillaContinuationParms))
                 return true;
 
             // 检查 MOD 设置：若未开启电子天使支援，则直接走原版黑衣人流程

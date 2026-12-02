@@ -27,14 +27,13 @@ namespace DMS_Legion
         }
 
         /// <summary>
-        /// 安全调用 QuestScriptDef.CanRun。若任务脚本引用了不存在的 Def（如其他 mod 的 ThingDef 未加载），
-        /// 会抛错或触发 Log.Error，此处捕获并返回 false，避免因其它 mod 的坏 def 导致崩溃。
+        /// 单个任务检查失败时继续筛选白名单，异常诊断由原版检查中的日志输出。
         /// </summary>
         public static bool SafeCanRun(QuestScriptDef def, float points, IIncidentTarget target)
         {
             try
             {
-                return def != null && def.CanRun(points, target);
+                return def != null && RaphaelQuestCheckLog.CanRun(def, points, target);
             }
             catch (Exception)
             {

@@ -26,7 +26,8 @@ namespace DMS_Legion
             float armorPen = Props.armorPenOverride >= 0f ? Props.armorPenOverride : (float)damAmount * Props.armorPenFactor;
             if (armorPen < 0f) armorPen = 0f;
 
-            var damaged = new HashSet<Thing>();
+            var seen = new HashSet<Thing>();
+            var targets = new List<Thing>();
             foreach (IntVec3 cell in GenRadial.RadialCellsAround(target.Cell, radius, true))
             {
                 if (!cell.InBounds(map))
@@ -39,12 +40,19 @@ namespace DMS_Legion
                         continue;
                     if (thing.def.category == ThingCategory.Mote || thing.def.category == ThingCategory.Ethereal)
                         continue;
-                    if (damaged.Contains(thing))
-                        continue;
-                    damaged.Add(thing);
-                    var dinfo = new DamageInfo(damDef, damAmount, armorPen, -1f, caster, null, null, DamageInfo.SourceCategory.ThingOrUnknown);
-                    thing.TakeDamage(dinfo);
+                    if (seen.Add(thing))
+                        targets.Add(thing);
                 }
+            }
+
+            // 伤害可能销毁目标并生成尸体或掉落物；先固定整片范围的目标，避免改变正在遍历的格子列表。
+            for (int i = 0; i < targets.Count; i++)
+            {
+                Thing thing = targets[i];
+                if (thing.DestroyedOrNull() || !thing.Spawned || thing.Map != map)
+                    continue;
+                var dinfo = new DamageInfo(damDef, damAmount, armorPen, -1f, caster, null, null, DamageInfo.SourceCategory.ThingOrUnknown);
+                thing.TakeDamage(dinfo);
             }
         }
     }

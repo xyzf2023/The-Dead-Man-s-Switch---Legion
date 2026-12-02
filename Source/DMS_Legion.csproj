@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Library</OutputType>
+    <RootNamespace>DMS_Legion</RootNamespace>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <RIMWORLD_17_MANAGED Condition="'$(RIMWORLD_17_MANAGED)' == ''">D:\steam\steamapps\common\RimWorld</RIMWORLD_17_MANAGED>
+    <RIMWORLD_17_HARMONY Condition="'$(RIMWORLD_17_HARMONY)' == ''">D:\steam\steamapps\workshop\content\294100\2009463077\1.7\Assemblies\0Harmony.dll</RIMWORLD_17_HARMONY>
+    <AssemblyName>DMS_Legion</AssemblyName>
+    <OutputPath>..\1.7\Assemblies\</OutputPath>
+    <BaseIntermediateOutputPath>obj\</BaseIntermediateOutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="Assembly-CSharp;UnityStubs;Waylith;Waylith.UnityCompat;Waylith.AssetBake;Waylith.VideoDecode;Brutal.Core.Logging;Brutal.Core.Numerics;Brutal.Vulkan;com.rlabrecque.steamworks.net;ISharpZipLib">
+      <HintPath>$(RIMWORLD_17_MANAGED)\%(Identity).dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="0Harmony">
+      <HintPath>$(RIMWORLD_17_HARMONY)</HintPath>
+      <Private>False</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="CE\**\*.cs" />
+  </ItemGroup>
+
+  <Target Name="Validate17References" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="'%(Reference.HintPath)' != '' and !Exists('%(Reference.HintPath)')" Text="Missing 1.7 reference: %(Reference.Identity) at %(Reference.HintPath). Configure RIMWORLD_17_MANAGED or RIMWORLD_17_HARMONY as needed." />
+  </Target>
+</Project>
