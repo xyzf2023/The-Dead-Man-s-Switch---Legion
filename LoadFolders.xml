@@ -18,6 +18,6 @@
 		<li IfModActive="Aoba.DeadManSwitch.Motorized">1.7/Motorized</li>
 		<li IfModActive="Ludeon.RimWorld.Odyssey">Defs/Odyssey</li>
 		<li IfModActive="Ludeon.RimWorld.Royalty">Defs/Royalty</li>
-		<!-- CE 尚未支持 1.7；此版本不加载保留的旧兼容程序集和补丁。 -->
+		<li IfModActive="CETeam.CombatExtended">1.7/CombatExtended</li>
 	</v1.7>
 </loadFolders>

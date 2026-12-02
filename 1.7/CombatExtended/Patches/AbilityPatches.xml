@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Patch>
-  <!-- 仅在加载 AncientCorps（packageId = Aoba.DeadManSwitch.AncientCorps）时生效 -->
+  <!-- PatchOperationFindMod 使用模组显示名称匹配。 -->
   <Operation Class="PatchOperationFindMod">
     <mods>
-      <li>Aoba.DeadManSwitch.AncientCorps</li>
+      <li>The Dead Man's Switch - AncientCorps</li>
     </mods>
     <match Class="PatchOperationSequence">
       <operations>
