@@ -23,13 +23,19 @@ namespace DMS_Legion
         [ThreadStatic] private static QuestScriptDef? requestedQuest;
         [ThreadStatic] private static QuestScriptDef? activeQuest;
 
-        internal static bool CanRun(QuestScriptDef def, float points, IIncidentTarget target)
+        internal static bool CanRun(QuestScriptDef def, float points, IIncidentTarget target) =>
+            RunRequestedCheck(def, () => def.CanRun(points, target));
+
+        internal static bool CanRun(QuestScriptDef def, Slate slate, IIncidentTarget target) =>
+            RunRequestedCheck(def, () => def.CanRun(slate, target));
+
+        private static bool RunRequestedCheck(QuestScriptDef def, Func<bool> check)
         {
             var previous = requestedQuest;
             requestedQuest = def;
             try
             {
-                return def.CanRun(points, target);
+                return check();
             }
             finally
             {
@@ -40,18 +46,54 @@ namespace DMS_Legion
         [HarmonyPatch(typeof(QuestScriptDef), nameof(QuestScriptDef.CanRun), typeof(Slate), typeof(IIncidentTarget))]
         private static class EligibilityCheck
         {
-            // 只认领拉斐尔发起的这一次检查。嵌套的独立资格检查使用自己的日志上下文。
-            private static void Prefix(QuestScriptDef __instance, out QuestScriptDef? __state)
+            private struct CheckState
             {
-                __state = activeQuest;
-                activeQuest = requestedQuest == __instance ? __instance : null;
-                if (activeQuest != null)
-                    requestedQuest = null;
+                internal QuestScriptDef? PreviousQuest;
+                internal RaphaelQuestMapAttempt? PreviousSiteSelection;
+                internal bool RestoreCache;
+                internal int Tick;
+                internal int Points;
+                internal bool Result;
             }
 
-            private static void Finalizer(QuestScriptDef? __state)
+            // 只认领拉斐尔发起的这一次检查。嵌套的独立资格检查使用自己的日志上下文。
+            private static void Prefix(QuestScriptDef __instance, Slate slate, ref int ___lastCheckCanRunTick,
+                int ___lastCheckCanRunPoints, bool ___lastCanRunResult, out CheckState __state)
             {
-                activeQuest = __state;
+                __state = new CheckState
+                {
+                    PreviousQuest = activeQuest,
+                    PreviousSiteSelection = RaphaelQuestMapAttempt.SiteSelection
+                };
+                RaphaelQuestMapAttempt.SiteSelection = null;
+                activeQuest = requestedQuest == __instance ? __instance : null;
+                if (activeQuest == null)
+                    return;
+
+                requestedQuest = null;
+                if (!slate.TryGet<RaphaelQuestMapAttempt>(RaphaelQuestMapAttempt.SlateKey, out var attempt, isAbsoluteName: true))
+                    return;
+
+                RaphaelQuestMapAttempt.SiteSelection = attempt;
+                // 原版缓存由当前刻与整数点数决定，未区分地图。此次检查不复用也不覆盖别的调用的结果。
+                __state.RestoreCache = true;
+                __state.Tick = ___lastCheckCanRunTick;
+                __state.Points = ___lastCheckCanRunPoints;
+                __state.Result = ___lastCanRunResult;
+                ___lastCheckCanRunTick = unchecked(Find.TickManager.TicksGame - 1);
+            }
+
+            private static void Finalizer(CheckState __state, ref int ___lastCheckCanRunTick,
+                ref int ___lastCheckCanRunPoints, ref bool ___lastCanRunResult)
+            {
+                activeQuest = __state.PreviousQuest;
+                RaphaelQuestMapAttempt.SiteSelection = __state.PreviousSiteSelection;
+                if (!__state.RestoreCache)
+                    return;
+
+                ___lastCheckCanRunTick = __state.Tick;
+                ___lastCheckCanRunPoints = __state.Points;
+                ___lastCanRunResult = __state.Result;
             }
 
             private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions,
