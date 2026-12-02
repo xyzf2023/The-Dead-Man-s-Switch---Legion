@@ -8,11 +8,44 @@ namespace DMS_Legion
     /// <summary>
     /// 机械体修理机械体的工作给予者
     /// 参考原版WorkGiver_RepairMech的实现
-    /// 允许机械体自动修理开启自动修理选项的其他机械体
+    /// 允许机械体自动修理开启自动修理选项的自身或其他机械体
     /// </summary>
     public class WorkGiver_MechRepairMech : WorkGiver_Scanner
     {
-        private const string DMSLRepairJobDefName = "DMSL_Job_MechRepairMech";
+        internal const string DMSLRepairJobDefName = "DMSL_Job_MechRepairMech";
+        internal const string WorkGiverDefName = "DMSL_WorkGiver_MechRepairMech";
+        private const string SelfRepairJobDefName = "DMSL_Job_MechSelfRepair";
+
+        public override Job? NonScanJob(Pawn pawn)
+        {
+            // 优先工作也会调用 NonScanJob，不能抢走玩家指定的工作目标。
+            if (!ModsConfig.BiotechActive || !JobDriver_MechSelfRepair.IsEligible(pawn)
+                || !pawn.Spawned || pawn.Faction != Faction.OfPlayer || pawn.Dead || pawn.Downed || pawn.Drafted
+                || pawn.mindState?.priorityWork?.IsPrioritized == true
+                || pawn.health?.hediffSet == null || pawn.needs?.energy == null
+                || !pawn.health.capacities.CapableOf(PawnCapacityDefOf.Manipulation)
+                || pawn.IsBurning() || pawn.IsAttacking() || IsPawnBeingRepaired(pawn))
+            {
+                return null;
+            }
+
+            CompMechRepairable repairable = pawn.TryGetComp<CompMechRepairable>();
+            if (repairable == null || !repairable.autoRepair || !MechRepairUtility.CanRepair(pawn))
+            {
+                return null;
+            }
+
+            JobDef jobDef = DefDatabase<JobDef>.GetNamedSilentFail(SelfRepairJobDefName);
+            if (jobDef == null)
+            {
+                return null;
+            }
+
+            Job job = JobMaker.MakeJob(jobDef, pawn);
+            // 非扫描工作不会由原版填充此字段，用于识别自动自修及工作设置变更。
+            job.workGiverDef = def;
+            return job;
+        }
 
         /// <summary>
         /// 获取潜在工作目标请求（请求所有Pawn）
@@ -204,15 +237,17 @@ namespace DMS_Legion
                 return false;
             }
 
-            if (reservationManager.OnlyReservationsForJobDef(pawn, JobDefOf.RepairMech, requireAtLeastOne: true))
-            {
-                return true;
-            }
-
             JobDef dmsRepairJobDef = DefDatabase<JobDef>.GetNamedSilentFail(DMSLRepairJobDefName);
-            if (dmsRepairJobDef != null && reservationManager.OnlyReservationsForJobDef(pawn, dmsRepairJobDef, requireAtLeastOne: true))
+            foreach (ReservationManager.Reservation reservation in reservationManager.ReservationsReadOnly)
             {
-                return true;
+                JobDef? reservedJobDef = reservation.Job?.def;
+                if (reservation.Target.Thing == pawn && reservedJobDef != null
+                    && (reservedJobDef == JobDefOf.RepairMech || reservedJobDef == dmsRepairJobDef
+                        || (reservedJobDef.driverClass != null
+                            && typeof(JobDriver_RepairMech).IsAssignableFrom(reservedJobDef.driverClass))))
+                {
+                    return true;
+                }
             }
 
             return false;

@@ -23,35 +23,30 @@ namespace DMS_Legion
         /// </summary>
         protected new int TicksPerHeal
         {
-            get
-            {
-                float baseSpeed;
-                
-                // 如果机械体有MechRepairSpeed属性，使用原版逻辑
-                if (this.pawn.GetStatValue(StatDefOf.MechRepairSpeed, true, -1) > 0f)
-                {
-                    baseSpeed = this.pawn.GetStatValue(StatDefOf.MechRepairSpeed, true, -1);
-                }
-                else
-                {
-                    // 否则使用统一基础修理速度（原工程师加成后的速度）
-                    const float defaultMechRepairSpeed = 2.4f;
-                    baseSpeed = defaultMechRepairSpeed;
-                }
+            get => GetTicksPerHeal(this.pawn);
+        }
 
-                // 指挥官修理时速度为基础速度的 2.5 倍
-                if (CompMechCommanderMarker.PawnHasMarker(this.pawn))
-                {
-                    baseSpeed *= 2.5f;
-                }
-                
-                // 从缓存读取修理速度修正（应急维修模式等）
-                // 使用推送模式，避免扫描 Hediff
-                float boostMultiplier = RepairSpeedBoostCache.GetSpeedMultiplier(this.pawn);
-                baseSpeed *= boostMultiplier;
-                
-                return Mathf.RoundToInt(1f / baseSpeed * 120f);
+        /// <summary>计算机械体维修间隔，自修与维修其他机械体共用。</summary>
+        internal static int GetTicksPerHeal(Pawn pawn)
+        {
+            float baseSpeed = pawn.GetStatValue(StatDefOf.MechRepairSpeed, true, -1);
+            if (baseSpeed <= 0f)
+            {
+                baseSpeed = 2.4f;
             }
+
+            if (CompMechCommanderMarker.PawnHasMarker(pawn))
+            {
+                baseSpeed *= 2.5f;
+            }
+
+            baseSpeed *= RepairSpeedBoostCache.GetSpeedMultiplier(pawn);
+            if (!(baseSpeed > 0f))
+            {
+                baseSpeed = 2.4f;
+            }
+
+            return Mathf.Max(1, Mathf.RoundToInt(120f / baseSpeed));
         }
 
         /// <summary>
@@ -68,7 +63,7 @@ namespace DMS_Legion
             }
 
             // 对于机械体，尝试保留目标
-            if (this.job != null && this.job.targetA.Thing is Pawn mech)
+            if (this.job != null && this.job.targetA.Thing is Pawn mech && mech != this.pawn)
             {
                 return this.pawn.Reserve(mech, this.job, 1, -1, null, errorOnFailed, false);
             }
@@ -90,6 +85,8 @@ namespace DMS_Legion
 
             this.FailOnDestroyedOrNull(TargetIndex.A);
             this.FailOnForbidden(TargetIndex.A);
+            // 旧存档或外部创建的任务也不能以执行者自身为目标。
+            this.FailOn(() => this.job.targetA.Thing == this.pawn);
             this.FailOn(() => this.Mech.IsAttacking());
 
             // 移动到目标附近
@@ -142,11 +139,13 @@ namespace DMS_Legion
             // 修理完成后的处理
             repairToil.AddFinishAction(delegate
             {
-                // 如果被修理的机械体正在执行工作，强制结束
-                Pawn_JobTracker jobs = this.Mech.jobs;
-                if (((jobs != null) ? jobs.curJob : null) != null)
+                // 不要重新结束自身、正在清理或正在修理其他机械体的工作。
+                Pawn_JobTracker? jobs = this.Mech?.jobs;
+                if (this.Mech != this.pawn && jobs?.curJob != null &&
+                    jobs.curDriver != null && !jobs.curDriver.ended &&
+                    !(jobs.curDriver is JobDriver_RepairMech))
                 {
-                    this.Mech.jobs.EndCurrentJob(JobCondition.InterruptForced, true, true);
+                    jobs.EndCurrentJob(JobCondition.InterruptForced, true, true);
                 }
             });
             
