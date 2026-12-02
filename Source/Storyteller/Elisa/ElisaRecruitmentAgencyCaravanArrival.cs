@@ -64,8 +64,8 @@ namespace DMS_Legion
         private bool TryArrive(IncidentParms parms, float intervalDays)
         {
             var comp = Current.Game?.GetComponent<DMSL_GameComponent_ElisaRecruitmentAgencyCaravan>();
-            if (comp == null || !comp.ShouldRunNow(intervalDays) ||
-                parms.target is not Map map || !map.IsPlayerHome || map.mapPawns.FreeColonistsSpawnedCount == 0 ||
+            if (comp == null || parms.target is not Map map || !comp.ShouldAttemptNow(map, intervalDays) ||
+                !map.IsPlayerHome || map.mapPawns.FreeColonistsSpawnedCount == 0 ||
                 !TryResolveParms(parms) || parms.faction is not Faction faction || faction.HostileTo(Faction.OfPlayer))
                 return false;
 
@@ -123,7 +123,10 @@ namespace DMS_Legion
             finally
             {
                 if (!grouped)
+                {
+                    map.GetComponent<DMSL_MapComponent_ElisaRecruitmentAgencyCaravan>().RecordFailure();
                     WithdrawPawns(map, lord, pawns);
+                }
             }
 
             try
@@ -162,13 +165,14 @@ namespace DMS_Legion
             }
             finally
             {
-                // 生成器可能从世界池复用角色，失败时只撤回本次名单并按原版世界角色规则保留。
+                // 原版生成器会把复用角色移出世界池。撤回时交还原版，由世界池决定保留和回收。
+                var worldPawns = Find.WorldPawns;
                 foreach (Pawn pawn in pawns)
                 {
                     if (pawn.Spawned && pawn.Map == map)
                         pawn.DeSpawn();
-                    if (!pawn.Spawned && !pawn.Destroyed && pawn.holdingOwner == null && !Find.WorldPawns.Contains(pawn))
-                        Find.WorldPawns.PassToWorld(pawn);
+                    if (!pawn.Spawned && !pawn.Destroyed && pawn.holdingOwner == null && !worldPawns.Contains(pawn))
+                        worldPawns.PassToWorld(pawn);
                 }
             }
         }

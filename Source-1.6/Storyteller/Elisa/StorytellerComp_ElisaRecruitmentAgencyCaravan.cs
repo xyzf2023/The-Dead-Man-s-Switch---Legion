@@ -35,7 +35,7 @@ namespace DMS_Legion
                 yield break;
 
             var comp = GetComponent();
-            if (comp == null || !comp.ShouldRunNow(Props.intervalDays))
+            if (comp == null || !comp.ShouldAttemptNow(map, Props.intervalDays))
                 yield break;
             if (map.mapPawns.FreeColonistsSpawnedCount == 0)
                 yield break;
