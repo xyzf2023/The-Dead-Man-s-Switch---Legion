@@ -1,9 +1,10 @@
-# Compare the opened directories themselves. Their parents may be junctions or drive aliases.
+# Inspect the opened directories. Either path may pass through a junction or drive alias.
 $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @'
 using System;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using System.Text;
 using Microsoft.Win32.SafeHandles;
 
 public static class LegionSyncDirectory
@@ -23,36 +24,65 @@ public static class LegionSyncDirectory
     private static extern bool GetFileInformationByHandleEx(SafeFileHandle handle, int infoClass,
         out FileIdInfo info, uint size);
 
-    private static FileIdInfo? ReadId(string path, bool allowMissing)
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern uint GetFinalPathNameByHandle(SafeFileHandle handle, StringBuilder path, uint size, uint flags);
+
+    private static SafeFileHandle OpenDirectory(string path, bool allowMissing)
     {
         const uint backupSemantics = 0x02000000; // Required to open a directory.
-        const int fileIdInfoClass = 18;
-        using (var handle = CreateFile(path, 0, System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete,
-            IntPtr.Zero, System.IO.FileMode.Open, backupSemantics, IntPtr.Zero))
-        {
-            if (handle.IsInvalid)
-            {
-                int error = Marshal.GetLastWin32Error();
-                if (allowMissing && (error == 2 || error == 3))
-                    return null; // First installation.
-                throw new Win32Exception(error, "Cannot open directory: " + path);
-            }
-            FileIdInfo id;
-            if (!GetFileInformationByHandleEx(handle, fileIdInfoClass, out id, (uint)Marshal.SizeOf(typeof(FileIdInfo))))
-                throw new Win32Exception(Marshal.GetLastWin32Error(), "Cannot identify directory: " + path);
-            return id;
-        }
+        var handle = CreateFile(path, 0, System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete,
+            IntPtr.Zero, System.IO.FileMode.Open, backupSemantics, IntPtr.Zero);
+        if (!handle.IsInvalid) return handle;
+
+        int error = Marshal.GetLastWin32Error();
+        handle.Dispose();
+        if (allowMissing && (error == 2 || error == 3)) return null; // First installation.
+        throw new Win32Exception(error, "Cannot open directory: " + path);
     }
 
-    public static bool AreSame(string source, string target)
+    private static FileIdInfo ReadId(SafeFileHandle handle)
     {
-        return ReadId(source, false).Equals(ReadId(target, true));
+        const int fileIdInfoClass = 18;
+        FileIdInfo id;
+        if (!GetFileInformationByHandleEx(handle, fileIdInfoClass, out id, (uint)Marshal.SizeOf(typeof(FileIdInfo))))
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+        return id;
+    }
+
+    private static string FinalPath(SafeFileHandle handle)
+    {
+        const uint volumeNameNt = 2; // Use the underlying volume, independent of drive letters.
+        var path = new StringBuilder(260);
+        uint length = GetFinalPathNameByHandle(handle, path, (uint)path.Capacity, volumeNameNt);
+        if (length >= path.Capacity)
+        {
+            path.EnsureCapacity(checked((int)length)); // Required size includes the terminator.
+            length = GetFinalPathNameByHandle(handle, path, (uint)path.Capacity, volumeNameNt);
+        }
+        if (length == 0) throw new Win32Exception(Marshal.GetLastWin32Error());
+        if (length >= path.Capacity) throw new InvalidOperationException("Directory path changed during validation.");
+        return path.ToString();
+    }
+
+    public static void CheckMirrorTarget(string source, string target)
+    {
+        using (var src = OpenDirectory(source, false))
+        using (var dst = OpenDirectory(target, true))
+        {
+            if (dst == null) return;
+            if (ReadId(src).Equals(ReadId(dst)))
+                throw new InvalidOperationException("Source and target are the same physical directory.");
+            string targetPrefix = FinalPath(dst).TrimEnd('\\') + "\\";
+            if (FinalPath(src).StartsWith(targetPrefix, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Mirror target contains the source directory.");
+        }
     }
 }
 '@
 
-if ([LegionSyncDirectory]::AreSame($env:SRC, $env:DST)) {
-    throw 'Source and target are the same physical directory.'
+[LegionSyncDirectory]::CheckMirrorTarget($env:SRC, $env:DST)
+if (Test-Path -LiteralPath (Join-Path $env:DST '.git')) {
+    throw "Mirror target is a Git working tree: $env:DST"
 }
 
 foreach ($file in 'About/About.xml', '1.6/Assemblies/DMS_Legion.dll', '1.7/Assemblies/DMS_Legion.dll', '1.6/CombatExtended/Assemblies/DMS_Legion_CE.dll') {
