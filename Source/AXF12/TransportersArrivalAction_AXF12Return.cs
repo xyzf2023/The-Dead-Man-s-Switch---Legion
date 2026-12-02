@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using RimWorld;
@@ -8,15 +9,11 @@ namespace DMS_Legion.AXF12
 {
     public class TransportersArrivalAction_AXF12Return : TransportersArrivalAction
     {
-        private const string FallbackArrivalMessageKey = "MessageShuttleArrived";
-
         private IntVec3 originCell;
         private string? transportShipDefName = "DMSL_AXF12_OffsetConfig";
 
-        private static readonly List<Pawn> tmpPawns = new List<Pawn>();
-        private static readonly List<Thing> tmpContainedThings = new List<Thing>();
-
-        public override bool GeneratesMap => true;
+        // 返航不再强行生成已经被放弃的地图；交给可存档的待降落队列选图、重试。
+        public override bool GeneratesMap => false;
 
         public TransportersArrivalAction_AXF12Return()
         {
@@ -30,177 +27,159 @@ namespace DMS_Legion.AXF12
 
         public override void Arrived(List<ActiveTransporterInfo> transporters, PlanetTile tile)
         {
-            Map map = GetOrGenerateMapUtility.GetOrGenerateMap(tile, null);
-            if (map == null)
-            {
-                Log.Warning("[DMS_Legion][AXF12] 返航地图生成失败，尝试在世界格组建远行队。");
-                TryFormCaravanFallback(transporters, tile);
-                return;
-            }
-            DoLandingAtMap(transporters, map, originCell, transportShipDefName ?? "DMSL_AXF12_OffsetConfig");
+            AXF12InterceptCache.GetOrCreate().QueueLanding(transporters,
+                Find.Maps.FirstOrDefault(m => m.Tile == tile), tile, originCell,
+                transportShipDefName ?? "DMSL_AXF12_OffsetConfig");
         }
 
         /// <summary>
-        /// 在指定地图的指定格点执行着陆（供侦察返航与拦截返航复用）。
+        /// 先校验落点、转移货物，再交给原版入场任务。失败保留原物体并撤销入场任务，供缓存重试。
         /// </summary>
-        /// <param name="applyInterceptDurabilityDamage">为 true 时（拦截成功返航），将船体耐久设为起飞时的 [1/2, 1] 倍随机值（向上取整）。</param>
-        public static void DoLandingAtMap(
-            List<ActiveTransporterInfo> transporters,
-            Map map,
-            IntVec3 originCell,
-            string transportShipDefName,
-            bool applyInterceptDurabilityDamage = false)
+        public static bool TryDoLandingAtMap(List<ActiveTransporterInfo> transporters, Map map,
+            IntVec3 originCell, string shipDefName, bool applyInterceptDurabilityDamage,
+            int failedLandingAttempts, out string failureReason)
         {
-            var shipDef = DefDatabase<TransportShipDef>.GetNamed(transportShipDefName, false);
-            if (shipDef == null)
+            failureReason = string.Empty;
+            var shipDef = DefDatabase<TransportShipDef>.GetNamedSilentFail(shipDefName);
+            if (shipDef?.shipThing == null || shipDef.arrivingSkyfaller == null)
             {
-                Log.Error($"[DMS_Legion][AXF12] 未找到运输船定义: {transportShipDefName}");
-                return;
+                failureReason = $"运输船或入场定义缺失：{shipDefName}";
+                return false;
             }
 
-            Thing? shuttle = ExtractShuttleFromTransporters(transporters, shipDef.shipThing);
-            if (shuttle == null)
+            Thing? shuttle = null;
+            ThingOwner? source = null;
+            foreach (var info in transporters)
             {
-                Log.Error("[DMS_Legion][AXF12] 运输体中未找到穿梭机，无法返航。");
-                return;
+                shuttle = info?.innerContainer?.FirstOrDefault(t => t.def == shipDef.shipThing && !t.Destroyed);
+                if (shuttle == null) continue;
+                source = info!.innerContainer;
+                break;
+            }
+            if (shuttle == null || source == null)
+            {
+                failureReason = "运输内容中没有可用的 AXF-12，保留内容等待处理。";
+                return false;
             }
 
-            if (applyInterceptDurabilityDamage && shuttle is ThingWithComps twc && twc.HitPoints > 0)
+            var shuttleComp = shuttle.TryGetComp<CompShuttle>();
+            var cargoComp = shuttle.TryGetComp<CompTransporter>();
+            if (shuttleComp == null || cargoComp?.innerContainer == null)
             {
-                int takeoffHP = twc.HitPoints;
-                int minHP = System.Math.Max(1, (int)System.Math.Ceiling(takeoffHP / 2.0));
-                twc.HitPoints = Verse.Rand.Range(minHP, takeoffHP + 1);
+                failureReason = $"{shuttle.ThingID} 缺少穿梭机或运输组件。";
+                return false;
+            }
+            if (!AXF12LandingUtility.TryFindLandingCell(map, originCell, shuttle.def, out IntVec3 landingCell))
+            {
+                failureReason = $"地图 {map.uniqueID} 没有满足机身及交互格要求的安全落点。";
+                return false;
             }
 
-            shuttle.SetFactionDirect(Faction.OfPlayer);
-            var compShuttle = shuttle.TryGetComp<CompShuttle>();
-            if (compShuttle != null)
+            // 船体仍留在原运输容器中。部分转移失败时，已转入机舱的货物也仍被缓存持有。
+            foreach (var info in transporters)
             {
-                compShuttle.acceptChildren = true;
-            }
-
-            var shuttleTransporter = shuttle.TryGetComp<CompTransporter>();
-            if (shuttleTransporter != null)
-            {
-                TransferCargoToShuttle(transporters, shuttleTransporter);
-            }
-
-            TransportShip transportShip = TransportShipMaker.MakeTransportShip(shipDef, null, shuttle);
-            if (!AXF12LandingUtility.TryFindLandingCell(map, originCell, shuttle.def, out var landingCell))
-            {
-                landingCell = map.Center;
-            }
-
-            transportShip.ArriveAt(landingCell, map.Parent);
-
-            if (shipDef.playerShuttle)
-            {
-                ShipJob_Unload unloadJob = (ShipJob_Unload)ShipJobMaker.MakeShipJob(ShipJobDefOf.Unload);
-                unloadJob.dropMode = TransportShipDropMode.PawnsOnly;
-                transportShip.AddJob(unloadJob);
-            }
-        }
-
-        /// <summary>
-        /// 从运输体中取出穿梭机（同一 Thing 实例），并从 innerContainer 中移除。
-        /// </summary>
-        private static Thing? ExtractShuttleFromTransporters(List<ActiveTransporterInfo> transporters, ThingDef shipThingDef)
-        {
-            if (transporters == null || shipThingDef == null) return null;
-            foreach (var transporter in transporters)
-            {
-                if (transporter?.innerContainer == null) continue;
-                Thing? shuttle = transporter.innerContainer.FirstOrDefault(t => t?.def == shipThingDef);
-                if (shuttle != null)
+                if (info?.innerContainer == null) continue;
+                foreach (Thing thing in info.innerContainer.ToList())
                 {
-                    transporter.innerContainer.Remove(shuttle);
-                    return shuttle;
-                }
-            }
-            return null;
-        }
-
-        /// <summary>
-        /// 将运输体中剩余的人与货物转入穿梭机的 CompTransporter（穿梭机已在上一步被取出，此处仅转人货）。
-        /// </summary>
-        private static void TransferCargoToShuttle(List<ActiveTransporterInfo> transporters, CompTransporter shuttleTransporter)
-        {
-            if (transporters == null || shuttleTransporter?.innerContainer == null) return;
-            foreach (var transporter in transporters)
-            {
-                if (transporter?.innerContainer == null) continue;
-                shuttleTransporter.innerContainer.TryAddRangeOrTransfer(transporter.innerContainer, true, true);
-            }
-        }
-
-        /// <summary>
-        /// 当无法在返航世界格生成 / 获取地图时，仿照原版 TransportersArrivalAction_FormCaravan 的逻辑，
-        /// 在该世界格附近组建远行队，避免 AXF-12 及其乘员与货物凭空消失。
-        /// </summary>
-        private static void TryFormCaravanFallback(List<ActiveTransporterInfo> transporters, PlanetTile tile)
-        {
-            if (transporters == null || transporters.Count == 0)
-                return;
-
-            tmpPawns.Clear();
-            for (int i = 0; i < transporters.Count; i++)
-            {
-                var inner = transporters[i].innerContainer;
-                if (inner == null) continue;
-
-                for (int j = inner.Count - 1; j >= 0; j--)
-                {
-                    if (inner[j] is Pawn pawn)
+                    if (thing == shuttle) continue;
+                    if (!AXF12LandingUtility.TryTransferPreservingSource(thing, info.innerContainer, cargoComp.innerContainer))
                     {
-                        tmpPawns.Add(pawn);
-                        inner.Remove(pawn);
+                        failureReason = $"{shuttle.ThingID} 无法接收货物 {thing.ThingID}，未销毁剩余物品。";
+                        return false;
                     }
                 }
             }
 
-            if (tmpPawns.Count == 0 && !transporters.IsShuttle())
+            TransportShip? transportShip = null;
+            ShipJob_Arrive? arriveJob = null;
+            bool landed = false;
+            try
             {
-                // 没有可用的远行队所有者且也不是穿梭机，无法合理组建远行队，直接返回。
-                tmpPawns.Clear();
-                return;
+                shuttle.SetFactionDirect(Faction.OfPlayer);
+                shuttle.Rotation = shuttle.def.defaultPlacingRot;
+                shuttleComp.acceptChildren = true;
+                var reconComp = shuttle.TryGetComp<Comp_AXF12ReconLaunch>();
+                if (reconComp != null) reconComp.FailedReturnLandingAttempts = failedLandingAttempts;
+                // 与原版 DropShuttle 一致复用原 TransportShip，避免重复注册同一船体。
+                transportShip = shuttleComp.shipParent;
+                if (transportShip == null || transportShip.Disposed)
+                    transportShip = TransportShipMaker.MakeTransportShip(shipDef, null, shuttle);
+
+                arriveJob = (ShipJob_Arrive)ShipJobMaker.MakeShipJob(ShipJobDefOf.Arrive);
+                arriveJob.cell = landingCell;
+                arriveJob.mapParent = map.Parent;
+                // ForceJob 自身会启动本任务，不能先由 Start 执行残留的旧任务队列。
+                transportShip.started = true;
+                source.Remove(shuttle);
+                // 保留具体任务引用，以便失败时撤销它，防止重试再生成一份入场动画。
+                transportShip.ForceJob(arriveJob);
+                landed = shuttle.SpawnedOrAnyParentSpawned;
+                if (!landed)
+                    failureReason = $"{shuttle.ThingID} 的入场任务没有生成地图实体。";
             }
-
-            if (!GenWorldClosest.TryFindClosestPassableTile(tile, out var foundTile))
+            catch (Exception ex)
             {
-                foundTile = tile;
-            }
-
-            Caravan caravan = CaravanMaker.MakeCaravan(tmpPawns, Faction.OfPlayer, foundTile, addToWorldPawnsIfNotAlready: true);
-
-            if (transporters.IsShuttle())
-            {
-                Thing shuttle = transporters[0].RemoveShuttle();
-                if (shuttle != null)
+                // 生成之后的信号回调即使报错，飞机已经由地图接管，不能再次降落同一架飞机。
+                landed = shuttle.SpawnedOrAnyParentSpawned;
+                failureReason = ex.ToString();
+                if (landed)
                 {
-                    CaravanInventoryUtility.GiveThing(caravan, shuttle);
+                    if (transportShip != null && arriveJob != null)
+                    {
+                        // TryStart 在生成动画之后抛异常时，原版还没把任务从队列移到 curJob。
+                        // 接续已生成动画的等待阶段，禁止下一 tick 再次执行 TryStart。
+                        transportShip.RemoveJob(arriveJob);
+                        arriveJob.jobState = ShipJobState.Working;
+                        transportShip.curJob = arriveJob;
+                    }
+                    Log.Warning($"[DMS_Legion][AXF12] 飞机已入场，后续回调异常：{ex}");
+                }
+            }
+            finally
+            {
+                if (!landed)
+                {
+                    try
+                    {
+                        if (arriveJob != null) transportShip?.RemoveJob(arriveJob);
+                    }
+                    finally
+                    {
+                        // 包括 SkyfallerMaker 已接管船体、GenSpawn 尚未成功的中间状态。
+                        if (!shuttle.Destroyed && !source.Contains(shuttle)
+                            && !source.TryAddOrTransfer(shuttle, false))
+                        {
+                            Log.Error($"[DMS_Legion][AXF12] 无法把 {shuttle.ThingID} 退回返航容器。");
+                        }
+                    }
                 }
             }
 
-            for (int k = 0; k < transporters.Count; k++)
+            if (!landed) return false;
+            try
             {
-                var inner = transporters[k].innerContainer;
-                if (inner == null || inner.Count == 0) continue;
-
-                tmpContainedThings.Clear();
-                tmpContainedThings.AddRange(inner);
-
-                for (int m = 0; m < tmpContainedThings.Count; m++)
+                if (applyInterceptDurabilityDamage) ApplyInterceptDamage(shuttle);
+                if (shipDef.playerShuttle)
                 {
-                    inner.Remove(tmpContainedThings[m]);
-                    CaravanInventoryUtility.GiveThing(caravan, tmpContainedThings[m]);
+                    var unloadJob = (ShipJob_Unload)ShipJobMaker.MakeShipJob(ShipJobDefOf.Unload);
+                    unloadJob.dropMode = TransportShipDropMode.PawnsOnly;
+                    transportShip!.AddJob(unloadJob);
                 }
             }
+            catch (Exception ex)
+            {
+                // 已完成内容交接，后处理异常不能令旧记录再尝试降落、再次扣耐久。
+                Log.Error($"[DMS_Legion][AXF12] {shuttle.ThingID} 已入场，但返航后处理失败：{ex}");
+            }
+            return true;
+        }
 
-            tmpPawns.Clear();
-            tmpContainedThings.Clear();
-
-            Messages.Message(FallbackArrivalMessageKey.Translate(), caravan, MessageTypeDefOf.TaskCompletion);
-            Find.WorldObjects.WorldObjectAt<PeaceTalks>(tile)?.Notify_CaravanArrived(caravan);
+        internal static void ApplyInterceptDamage(Thing shuttle)
+        {
+            if (shuttle.HitPoints <= 0) return;
+            int takeoffHP = shuttle.HitPoints;
+            int minHP = Math.Max(1, (int)Math.Ceiling(takeoffHP / 2.0));
+            shuttle.HitPoints = Rand.Range(minHP, takeoffHP + 1);
         }
 
         public override void ExposeData()
@@ -209,9 +188,7 @@ namespace DMS_Legion.AXF12
             Scribe_Values.Look(ref originCell, "originCell");
             Scribe_Values.Look(ref transportShipDefName, "transportShipDefName");
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
-            {
                 transportShipDefName ??= "DMSL_AXF12_OffsetConfig";
-            }
         }
     }
 }

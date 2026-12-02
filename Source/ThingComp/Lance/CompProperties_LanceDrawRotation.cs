@@ -3,16 +3,22 @@ using Verse;
 namespace DMS_Legion
 {
     /// <summary>
-    /// 骑士长枪绘制旋转组件的 Def 属性。
-    /// 当 pawn 面向 South 时贴图顺时针旋转，面向 North 时逆时针旋转。
+    /// 骑士长枪持握绘制参数：各朝向独立指定最终世界旋转角与是否镜像。
     /// </summary>
     public class CompProperties_LanceDrawRotation : CompProperties
     {
-        /// <summary>面向 South 时的贴图旋转偏移（度）。负值=顺时针，默认 -90°（贴图原文件顺时针转 90°）。</summary>
-        public float southRotationOffset = -90f;
+        /// <summary>面向 South 时的最终旋转角，不再根据角度隐式翻转贴图。</summary>
+        public float southRotationOffset = 90f;
 
-        /// <summary>面向 North 时的贴图旋转偏移（度）。正值=逆时针，默认 90°（贴图原文件逆时针转 90°）。</summary>
+        /// <summary>面向 North 时的最终旋转角。</summary>
         public float northRotationOffset = 90f;
+
+        public float eastRotationOffset = 0f;
+        public float westRotationOffset = 2f;
+        public bool southFlip = true;
+        public bool northFlip = false;
+        public bool eastFlip = false;
+        public bool westFlip = true;
 
         /// <summary>面向 East 时的绘制位置偏移 X（世界单位，正值=向右）。默认 0。</summary>
         public float eastDrawOffsetX = 0f;

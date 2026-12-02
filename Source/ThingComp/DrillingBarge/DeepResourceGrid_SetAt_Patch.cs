@@ -19,20 +19,13 @@ namespace DMS_Legion
         }
 
         [HarmonyPostfix]
-        public static void Postfix(Map ___map, IntVec3 c, int count, bool __state)
+        public static void Postfix(DeepResourceGrid __instance, Map ___map, IntVec3 c, bool __state)
         {
             if (___map == null)
                 return;
-            // 仅更新已存在的组件，避免与 GetOrCreate 时的 InitFromGrid 重复计数
+            // 仅更新已初始化的组件；依据写入后的实际数量判断，兼容 SetAt 的数量修正。
             var comp = ___map.GetComponent<DeepResourceGridTrackerComponent>();
-            if (comp == null)
-                return;
-            bool wasNonZero = __state;
-            bool isNonZero = count > 0;
-            if (!wasNonZero && isNonZero)
-                comp.NonZeroCellCount++;
-            else if (wasNonZero && !isNonZero)
-                comp.NonZeroCellCount--;
+            comp?.NotifyCountChanged(__state, __instance.CountAt(c) > 0);
         }
     }
 }

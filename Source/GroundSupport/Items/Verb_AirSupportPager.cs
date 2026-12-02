@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using RimWorld;
 using Verse;
 using DMS_Legion.GroundSupport;
@@ -53,18 +54,9 @@ namespace DMS_Legion.GroundSupport.Items
                 return false;
             }
 
-            // 检查充能并消耗
-            if (pawn.apparel != null)
-            {
-                var pagerApparel = pawn.apparel.WornApparel.FirstOrDefault(a => 
-                    a.def.defName == "DMSL_AirSupportPager");
-                
-                if (pagerApparel != null)
-                {
-                    var reloadable = pagerApparel.GetComp<CompApparelReloadable>();
-                    reloadable?.UsedOnce();
-                }
-            }
+            var reloadable = pawn.apparel?.WornApparel
+                .FirstOrDefault(a => a.def.defName == "DMSL_AirSupportPager")?.GetComp<CompApparelReloadable>();
+            if (reloadable == null || reloadable.RemainingCharges <= 0) return false;
 
             // 获取目标位置
             if (!currentTarget.IsValid)
@@ -90,7 +82,13 @@ namespace DMS_Legion.GroundSupport.Items
                 return false;
             }
 
-            coordinator.RequestSupportAt(targetCell, pawn.Map, supportType);
+            if (!coordinator.TryQueueSupport(new List<IntVec3> { targetCell }, pawn.Map, supportType,
+                out _, out var reason, pawn))
+            {
+                Messages.Message(reason.Translate(), MessageTypeDefOf.RejectInput);
+                return false;
+            }
+            reloadable.UsedOnce();
 
             // 发送提示消息（选点完成）
             Messages.Message("请求已发送，支援即将到达".Translate(),

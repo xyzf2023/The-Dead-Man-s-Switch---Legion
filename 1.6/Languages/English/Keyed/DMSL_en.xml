@@ -314,4 +314,22 @@
   <DMSL_IntegratedDetectionArray_ModeLongRangeDesc>Focus on scanning for vein signals at a distance. Discovers mineral deposits at other locations at regular intervals.</DMSL_IntegratedDetectionArray_ModeLongRangeDesc>
   <DMSL_IntegratedDetectionArray_LocalTargetedScan>Vein targeted scan</DMSL_IntegratedDetectionArray_LocalTargetedScan>
   <DMSL_IntegratedDetectionArray_LocalTargetedScanDesc>When enabled, local vein scans will only search for the selected vein type, significantly increasing power consumption. \n\nIf the selected vein type does not generate veins, the scanned veins will still be random types.</DMSL_IntegratedDetectionArray_LocalTargetedScanDesc>
+
+  <!-- Aerial support request errors and target selection -->
+  <DMSL_AerialSupport_InvalidRequest>Support request is missing a map or a support type.</DMSL_AerialSupport_InvalidRequest>
+  <DMSL_AerialSupport_InvalidConfiguration>Invalid support configuration. Request cannot be processed.</DMSL_AerialSupport_InvalidConfiguration>
+  <DMSL_AerialSupport_InvalidTargets>Invalid support targets. Please select targets again.</DMSL_AerialSupport_InvalidTargets>
+  <DMSL_AerialSupport_LineTooShort>Route start and end cannot be the same.</DMSL_AerialSupport_LineTooShort>
+  <DMSL_AerialSupport_Unavailable>Aerial support system is temporarily unavailable.</DMSL_AerialSupport_Unavailable>
+  <DMSL_AerialSupport_RequestChanged>Support conditions or cost have changed. Please submit the request again.</DMSL_AerialSupport_RequestChanged>
+  <DMSL_AerialSupport_PointSelected>Target {0}/{1} confirmed.</DMSL_AerialSupport_PointSelected>
+  <DMSL_AerialSupport_SelectPoint>{0}: select target {1}/{2}</DMSL_AerialSupport_SelectPoint>
+  <DMSL_AerialSupport_PreviewRadius>Maximum effect radius: {0} cells (range preview)</DMSL_AerialSupport_PreviewRadius>
+  <DMSL_AerialSupport_InterceptTooLate>No air raid left to cancel by the time the interceptor arrives. It will return to its departure point.</DMSL_AerialSupport_InterceptTooLate>
+
+  <!-- AXF12 landing retry and caravan fallback -->
+  <DMSL_AXF12_LandingDelayed>AXF-12 cannot land safely right now and will retry automatically. After {0} consecutive failures, it will try to form a caravan near its departure point. You may also clear a landing space on the return map before that happens.</DMSL_AXF12_LandingDelayed>
+  <DMSL_AXF12_CaravanFallbackTitle>AXF-12 Converted to Caravan</DMSL_AXF12_CaravanFallbackTitle>
+  <DMSL_AXF12_CaravanFallbackText>After repeated failed landing attempts, the AXF-12 has formed a caravan on the world map with all passengers and cargo, and is holding position awaiting orders.</DMSL_AXF12_CaravanFallbackText>
+  <DMSL_AXF12_CaravanFallbackDelayed>AXF-12 caravan handover is not complete yet and will keep retrying. If no passenger can join a caravan or no valid world tile exists, clear an available landing space at the colony.</DMSL_AXF12_CaravanFallbackDelayed>
 </LanguageData>

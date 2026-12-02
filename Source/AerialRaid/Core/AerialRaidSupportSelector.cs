@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using RimWorld;
 using Verse;
 using DMS_Legion.GroundSupport;
@@ -43,6 +44,8 @@ namespace DMS_Legion.AerialRaid
                 return;
             }
 
+            if (request.IsIntercepted) return;
+
             // 获取支援类型 defName
             string supportTypeDefName = GetSupportTypeDefName(request);
             
@@ -58,7 +61,10 @@ namespace DMS_Legion.AerialRaid
             var coordinator = AerialSupportCoordinator.Instance;
             if (coordinator != null)
             {
-                coordinator.RequestSupportAt(request.TargetCell, request.TargetMap, supportType);
+                if (!coordinator.TryQueueSupport(new List<IntVec3> { request.TargetCell },
+                    request.TargetMap, supportType, out _, out var reason,
+                    sourceTag: AerialRaidCancellationUtility.SourceTag))
+                    Log.Warning($"[DMS_Legion] 敌方空袭未受理：{reason}");
                 return;
             }
 

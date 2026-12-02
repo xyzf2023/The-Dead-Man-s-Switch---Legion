@@ -10,6 +10,25 @@ namespace DMS_Legion.GroundSupport
     /// </summary>
     public class AerialSupportTypeDef : Def
     {
+        // 可选的单层兼容映射；不修改旧 Def 标识或已经存档的飞行类型。
+        public AerialSupportTypeDef? replacementSupportType;
+        public AerialSupportTypeDef EffectiveType => replacementSupportType ?? this;
+
+        // 空中打击默认允许建筑格；需可行走或露天目标的支援可分别启用限制。
+        public bool requiresWalkableTarget = false;
+        public bool requiresUnroofedTarget = false;
+
+        public bool AllowsTarget(IntVec3 cell, Map map) =>
+            cell.IsValid && cell.InBounds(map) &&
+            (!requiresWalkableTarget || cell.Walkable(map)) &&
+            (!requiresUnroofedTarget || !cell.Roofed(map));
+
+        public override IEnumerable<string> ConfigErrors()
+        {
+            foreach (var error in base.ConfigErrors()) yield return error;
+            foreach (var error in AerialSupportConfigUtility.Errors(this)) yield return error;
+        }
+
         /// <summary>
         /// 图标路径
         /// </summary>

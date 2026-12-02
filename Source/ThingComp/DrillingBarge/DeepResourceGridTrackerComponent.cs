@@ -1,7 +1,7 @@
 // ============================================================================
 // 为 WorkGiver ShouldSkip 提供 O(1)“当前地图是否存在可钻深矿”查询，避免无矿时全图扫描。
-// 由 DeepResourceGrid_SetAt_Patch 在 SetAt 时维护 NonZeroCellCount；首次使用时按格初始化。
-// 若曾因读档/初始化顺序导致计数为 0 而实际有矿，则 HasAnyDeepResource 会在计数为 0 时重算一次（仅一次）。
+// 首次使用时从实际网格初始化，此后由 DeepResourceGrid_SetAt_Patch 维护非零格计数。
+// 地图完成初始化/读档后废弃旧计数，避免把初始化前的部分 SetAt 事件当成完整统计。
 // ============================================================================
 
 using Verse;
@@ -15,11 +15,16 @@ namespace DMS_Legion
     {
         private int _nonZeroCellCount;
 
-        /// <summary>计数为 0 时已做过一次重算（防止误判“无矿”导致驳机不工作）。</summary>
-        private bool _hasReinitedWhenZero;
+        private bool _initialized;
 
         public DeepResourceGridTrackerComponent(Map map) : base(map)
         {
+        }
+
+        public override void FinalizeInit()
+        {
+            _nonZeroCellCount = 0;
+            _initialized = false;
         }
 
         /// <summary>当前地图上 deepResourceGrid 中数量大于 0 的格子数。</summary>
@@ -33,7 +38,7 @@ namespace DMS_Legion
         private bool HasAnyResource => _nonZeroCellCount > 0;
 
         /// <summary>
-        /// 获取或创建该 Map 的追踪组件；若不存在则添加并做一次全图扫描初始化（仅首次）。
+        /// 获取或创建追踪组件；包括原版自动创建的组件，都在首次查询时从实际网格初始化。
         /// </summary>
         public static DeepResourceGridTrackerComponent? GetOrCreate(Map map)
         {
@@ -43,32 +48,33 @@ namespace DMS_Legion
             if (comp == null)
             {
                 comp = new DeepResourceGridTrackerComponent(map);
-                comp.InitFromGrid();
                 map.components.Add(comp);
             }
+            if (!comp._initialized)
+                comp.InitFromGrid();
             return comp;
         }
 
-        /// <summary>当前地图是否存在任意可钻深矿（O(1)，无矿时避免全图扫描）。计数为 0 时会重算一次以防读档/初始化顺序导致误判。</summary>
+        /// <summary>首次查询统计网格，之后以 O(1) 判断是否有深矿；初始化状态不依赖计数是否为零。</summary>
         public static bool HasAnyDeepResource(Map map)
         {
             var comp = GetOrCreate(map);
-            if (comp == null)
-                return false;
-            if (comp.HasAnyResource)
-                return true;
-            if (!comp._hasReinitedWhenZero)
-            {
-                comp._hasReinitedWhenZero = true;
-                comp.InitFromGrid();
-            }
-            return comp.HasAnyResource;
+            return comp?.HasAnyResource == true;
         }
 
-        /// <summary>遍历当前地图 deepResourceGrid 一次，统计非零格数量。组件首次创建或“计数为 0 重算一次”时调用。</summary>
+        /// <summary>只对已完成初始化的计数应用增量，未初始化时由首次查询统一读取实际网格。</summary>
+        internal void NotifyCountChanged(bool wasNonZero, bool isNonZero)
+        {
+            if (!_initialized || wasNonZero == isNonZero)
+                return;
+            NonZeroCellCount += isNonZero ? 1 : -1;
+        }
+
+        /// <summary>遍历当前地图 deepResourceGrid 一次，统计非零格数量。</summary>
         public void InitFromGrid()
         {
             _nonZeroCellCount = 0;
+            _initialized = false;
             if (map?.deepResourceGrid == null)
                 return;
             CellIndices ci = map.cellIndices;
@@ -77,6 +83,7 @@ namespace DMS_Legion
                 if (map.deepResourceGrid.CountAt(ci.IndexToCell(i)) > 0)
                     _nonZeroCellCount++;
             }
+            _initialized = true;
         }
     }
 }

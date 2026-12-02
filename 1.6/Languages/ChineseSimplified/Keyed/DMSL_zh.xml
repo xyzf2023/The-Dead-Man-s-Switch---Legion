@@ -328,4 +328,18 @@
   <DMSL_IntegratedDetectionArray_ModeLongRangeDesc>重点扫描较远处的矿脉信号。每隔一段时间发现其他地点的矿脉资源。</DMSL_IntegratedDetectionArray_ModeLongRangeDesc>
   <DMSL_IntegratedDetectionArray_LocalTargetedScan>矿脉定向筛选</DMSL_IntegratedDetectionArray_LocalTargetedScan>
   <DMSL_IntegratedDetectionArray_LocalTargetedScanDesc>开启后，本地矿脉扫描将只查找选定的矿脉种类，并大幅提升电力消耗。\n\n如果选择的矿物种类不会生成矿脉，则扫描出的矿脉依旧为随机种类。</DMSL_IntegratedDetectionArray_LocalTargetedScanDesc>
+  <DMSL_AerialSupport_InvalidRequest>支援请求缺少地图或类型。</DMSL_AerialSupport_InvalidRequest>
+  <DMSL_AerialSupport_InvalidConfiguration>支援配置无效，无法受理请求。</DMSL_AerialSupport_InvalidConfiguration>
+  <DMSL_AerialSupport_InvalidTargets>支援目标无效，请重新选点。</DMSL_AerialSupport_InvalidTargets>
+  <DMSL_AerialSupport_LineTooShort>航线起点和终点不能相同。</DMSL_AerialSupport_LineTooShort>
+  <DMSL_AerialSupport_Unavailable>空中支援系统暂时不可用。</DMSL_AerialSupport_Unavailable>
+  <DMSL_AerialSupport_RequestChanged>支援条件或费用已发生变化，请重新发起请求。</DMSL_AerialSupport_RequestChanged>
+  <DMSL_AerialSupport_PointSelected>已确认目标 {0}/{1}。</DMSL_AerialSupport_PointSelected>
+  <DMSL_AerialSupport_SelectPoint>{0}：选择目标 {1}/{2}</DMSL_AerialSupport_SelectPoint>
+  <DMSL_AerialSupport_PreviewRadius>最大影响半径：{0} 格（范围示意）</DMSL_AerialSupport_PreviewRadius>
+  <DMSL_AerialSupport_InterceptTooLate>拦截机抵达时已无可撤销的空袭，将返回出发地点。</DMSL_AerialSupport_InterceptTooLate>
+  <DMSL_AXF12_LandingDelayed>AXF-12 暂时无法安全降落，，将自动重试。连续 {0} 次失败后，将尝试在出发地附近组成远行队。你也可以在此之前清理返航地图上的着陆空地。</DMSL_AXF12_LandingDelayed>
+  <DMSL_AXF12_CaravanFallbackTitle>AXF-12 已转为远行队</DMSL_AXF12_CaravanFallbackTitle>
+  <DMSL_AXF12_CaravanFallbackText>AXF-12 多次尝试安全降落未果，已携同乘员与全部货物在世界地图组成远行队，并停留原地等待指令。</DMSL_AXF12_CaravanFallbackText>
+  <DMSL_AXF12_CaravanFallbackDelayed>AXF-12 的远行队交接未完成，将继续重试。无可组队乘员或合法世界格时，请在殖民地清理可用的着陆空地。</DMSL_AXF12_CaravanFallbackDelayed>
 </LanguageData>

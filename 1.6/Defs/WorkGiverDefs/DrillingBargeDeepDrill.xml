@@ -9,6 +9,8 @@
     <priorityInType>100</priorityInType>
     <verb>开采深层矿脉</verb>
     <gerund>正在开采深层矿脉......</gerund>
+    <!-- scanThings 原版默认开启；本工作仅提供格子目标，必须显式关闭物体扫描。 -->
+    <scanThings>false</scanThings>
     <scanCells>true</scanCells>
     <requiredCapacities>
       <li>Manipulation</li>

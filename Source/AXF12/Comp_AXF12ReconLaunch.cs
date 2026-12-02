@@ -15,6 +15,9 @@ namespace DMS_Legion.AXF12
         private CompLaunchable? cachedLaunchable;
         private CompTransporter? cachedTransporter;
 
+        // 随船体穿过入场动画保存；只有实际落地或完成远行队交接后才清零。
+        public int FailedReturnLandingAttempts;
+
         // 自定义返航降落：是否启用 & 预设降落格
         private bool useManualReturnLanding;
         private IntVec3 customReturnLandingCell = IntVec3.Invalid;
@@ -754,8 +757,7 @@ namespace DMS_Legion.AXF12
             }
 
             var ammoReserve = parent.GetComp<CompAXF12AmmoReserve>();
-            int consumed = ammoReserve?.ConsumeAmmo(bombCount) ?? 0;
-            if (consumed < bombCount)
+            if (bombCount <= 0 || (ammoReserve?.CurrentCount ?? 0) < bombCount)
             {
                 Messages.Message("DMSL_AXF12_BombNoAmmo".Translate(), MessageTypeDefOf.RejectInput);
                 return;
@@ -804,6 +806,11 @@ namespace DMS_Legion.AXF12
             {
                 Messages.Message("DMSL_AXF12_Message_LaunchFailed".Translate(), MessageTypeDefOf.RejectInput);
             }
+            else
+            {
+                // 实际离地后才扣弹，原版拒绝起飞时保留航弹储备。
+                ammoReserve!.ConsumeAmmo(bombCount);
+            }
         }
 
         /// <summary> 是否存在任意地图的空袭倒计时（GetRemainingTicks() &gt; 0）。 </summary>
@@ -811,8 +818,7 @@ namespace DMS_Legion.AXF12
         {
             foreach (var map in Find.Maps)
             {
-                var comp = map?.GetComponent<AerialRaidPrePhaseComponent>();
-                if (comp != null && comp.GetRemainingTicks() > 0)
+                if (map != null && DMS_Legion.AerialRaid.AerialRaidCancellationUtility.HasCancelableRaid(map))
                     return true;
             }
             return false;
@@ -846,30 +852,27 @@ namespace DMS_Legion.AXF12
             IntVec3 originCell = GetReturnOriginCell();
             PlanetTile originTile = parent.Map.Parent.Tile;
 
-            AXF12LaunchContext.IsInterceptLaunch = true;
-            AXF12LaunchContext.OriginMap = parent.Map;
-            AXF12LaunchContext.OriginCell = originCell;
+            Map? targetMap = Find.Maps.FirstOrDefault(DMS_Legion.AerialRaid.AerialRaidCancellationUtility.HasCancelableRaid);
+            if (targetMap == null)
+            {
+                Messages.Message("DMSL_AXF12_InterceptNoTarget".Translate(), MessageTypeDefOf.RejectInput);
+                return;
+            }
+
             AXF12LaunchContext.AllowedDefName = parent.def.defName;
             AXF12LaunchContext.CustomFuelCostActive = true;
             AXF12LaunchContext.CustomFuelCost = 0f;
 
-            var returnAction = new TransportersArrivalAction_AXF12Return(originCell, Props.transportShipDefName);
+            var interceptAction = new TransportersArrivalAction_AXF12Intercept(parent.Map, originCell,
+                targetMap, Props.transportShipDefName);
             bool launched = false;
             try
             {
-                launched = TryLaunchWithArrivalAction(launchable, originTile, returnAction);
+                launched = TryLaunchWithArrivalAction(launchable, originTile, interceptAction);
             }
             finally
             {
-                if (!launched)
-                    AXF12LaunchContext.Reset();
-                else
-                {
-                    // 发射成功：仅重置燃料等；IsInterceptLaunch/OriginMap/OriginCell 保留，供飞机离图时 LeaveMap Patch 使用
-                    AXF12LaunchContext.CustomFuelCostActive = false;
-                    AXF12LaunchContext.CustomFuelCost = 0f;
-                    AXF12LaunchContext.AllowedDefName = null;
-                }
+                AXF12LaunchContext.Reset();
             }
             if (!launched)
                 Messages.Message("DMSL_AXF12_Message_LaunchFailed".Translate(), MessageTypeDefOf.RejectInput);
@@ -1314,7 +1317,9 @@ namespace DMS_Legion.AXF12
                     {
                         return b;
                     }
-                    return true;
+                    // 原版 TryLaunch 返回 void，也可能因 CanLaunch/航程检查直接返回。
+                    return !launchable.parent.Spawned && !launchable.parent.Destroyed
+                        && launchable.parent.ParentHolder != null;
                 }
                 catch (Exception ex)
                 {
@@ -1364,12 +1369,19 @@ namespace DMS_Legion.AXF12
             return true;
         }
 
+        public override void PostSpawnSetup(bool respawningAfterLoad)
+        {
+            base.PostSpawnSetup(respawningAfterLoad);
+            FailedReturnLandingAttempts = 0;
+        }
+
         public override void PostExposeData()
         {
             base.PostExposeData();
             Scribe_Values.Look(ref useManualReturnLanding, "axf12UseManualReturnLanding", false);
             Scribe_Values.Look(ref customReturnLandingCell, "axf12CustomReturnLandingCell", IntVec3.Invalid);
             Scribe_Values.Look(ref useMultiPointBombing, "axf12UseMultiPointBombing", false);
+            Scribe_Values.Look(ref FailedReturnLandingAttempts, "axf12FailedReturnLandingAttempts", 0);
         }
     }
 }

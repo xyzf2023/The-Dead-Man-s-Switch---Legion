@@ -119,11 +119,11 @@ namespace DMS_Legion
                 this.ticksToNextRepair -= delta;
                 if (this.ticksToNextRepair <= 0)
                 {
-                    // 消耗机械体能量（每HP消耗的能量）
-                    this.Mech.needs.energy.CurLevel -= this.Mech.GetStatValue(StatDefOf.MechEnergyLossPerHP, true, -1) * (float)delta;
+                    // 每次维修处理1HP，按原版逻辑消耗对应能量
+                    this.Mech.needs.energy.CurLevel -= this.Mech.GetStatValue(StatDefOf.MechEnergyLossPerHP, true, -1);
                     
                     // 执行修理
-                    MechRepairUtility.RepairTick(this.Mech, delta);
+                    MechRepairUtility.RepairTick(this.Mech);
                     
                     // 重置计时器
                     this.ticksToNextRepair = this.TicksPerHeal;

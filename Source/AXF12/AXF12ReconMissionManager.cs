@@ -11,8 +11,7 @@ namespace DMS_Legion.AXF12
 {
     public class AXF12ReconMissionManager : GameComponent
     {
-        private static AXF12ReconMissionManager? instance;
-        public static AXF12ReconMissionManager? Instance => instance;
+        public static AXF12ReconMissionManager? Instance => Current.Game?.GetComponent<AXF12ReconMissionManager>();
 
         private List<AXF12ReconMission> missions = new List<AXF12ReconMission>();
         private MapParent? observedMapParent;
@@ -26,7 +25,6 @@ namespace DMS_Legion.AXF12
 
         public AXF12ReconMissionManager(Game game)
         {
-            instance = this;
         }
 
         public void RegisterMission(AXF12ReconMission mission)
@@ -78,24 +76,30 @@ namespace DMS_Legion.AXF12
                 }
 
                 Map? map = Find.Maps.FirstOrDefault(m => m.uniqueID == mission.targetMapId);
-                if (map == null)
-                {
-                    continue;
-                }
-
                 if (Find.TickManager.TicksGame - mission.supportStartTick < MinReturnDelayTicks)
                 {
                     continue;
                 }
 
                 string supportDefName = mission.supportTypeDefName ?? "DMSL_AerialSupport_AXF12Recon";
-                if (IsSupportActive(map, supportDefName))
+                if (map != null && IsSupportActive(map, supportDefName))
                 {
                     continue;
                 }
 
-                LaunchReturn(mission);
-                mission.returnLaunched = true;
+                try
+                {
+                    // 兼容旧版 missions 存档：目标地图消失也必须返航，接管成功后才清理旧记录。
+                    AXF12InterceptCache.GetOrCreate().QueueLanding(mission.transporters, null,
+                        mission.originTile, mission.originCell,
+                        mission.transportShipDefName ?? "DMSL_AXF12_OffsetConfig");
+                    mission.transporters.Clear();
+                    missions.RemoveAt(i);
+                }
+                catch (Exception ex)
+                {
+                    Log.ErrorOnce($"[DMS_Legion][AXF12] 旧版侦察任务返航接管失败，保留任务：{ex}", mission.GetHashCode());
+                }
             }
         }
 
@@ -124,44 +128,16 @@ namespace DMS_Legion.AXF12
             return false;
         }
 
-        private static void LaunchReturn(AXF12ReconMission mission)
-        {
-            string worldObjectDefName = mission.worldObjectDefName ?? "DMSL_AXF12_OffsetConfig_Traveling";
-            WorldObjectDef? worldObjectDef = DefDatabase<WorldObjectDef>.GetNamed(worldObjectDefName, false);
-            if (worldObjectDef == null)
-            {
-                Log.Error($"[DMS_Legion][AXF12] 未找到世界对象定义: {worldObjectDefName}");
-                return;
-            }
-
-            var worldObject = WorldObjectMaker.MakeWorldObject(worldObjectDef) as TravellingTransporters;
-            if (worldObject == null)
-            {
-                Log.Error("[DMS_Legion][AXF12] 返航世界对象创建失败。");
-                return;
-            }
-
-            worldObject.Tile = mission.targetTile;
-            worldObject.SetFaction(Faction.OfPlayer);
-            worldObject.destinationTile = mission.originTile;
-            string transportShipDefName = mission.transportShipDefName ?? "DMSL_AXF12_OffsetConfig";
-            worldObject.arrivalAction = new TransportersArrivalAction_AXF12Return(
-                mission.originCell,
-                transportShipDefName);
-
-            foreach (var transporter in mission.transporters)
-            {
-                worldObject.AddTransporter(transporter, true);
-            }
-
-            Find.WorldObjects.Add(worldObject);
-        }
-
         public override void ExposeData()
         {
             base.ExposeData();
             Scribe_Collections.Look(ref missions, "axf12ReconMissions", LookMode.Deep);
             Scribe_References.Look(ref observedMapParent, "axf12ObservedMapParent", false);
+            if (Scribe.mode == LoadSaveMode.PostLoadInit)
+            {
+                missions ??= new List<AXF12ReconMission>();
+                missions.RemoveAll(m => m == null);
+            }
         }
     }
 
@@ -192,6 +168,7 @@ namespace DMS_Legion.AXF12
             Scribe_Values.Look(ref returnLaunched, "returnLaunched");
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
             {
+                transporters ??= new List<ActiveTransporterInfo>();
                 supportTypeDefName ??= "DMSL_AerialSupport_AXF12Recon";
                 transportShipDefName ??= "DMSL_AXF12_OffsetConfig";
                 worldObjectDefName ??= "DMSL_AXF12_OffsetConfig_Traveling";
