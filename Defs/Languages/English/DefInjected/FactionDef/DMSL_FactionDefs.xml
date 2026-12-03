@@ -4,4 +4,6 @@
   <DMSL_Faction_DigitalAngel.label>Digital Angel</DMSL_Faction_DigitalAngel.label>
   <DMSL_Faction_DigitalAngel.description>A mysterious mech collective not under the jurisdiction of the Armed Colonial Fleet, seemingly tied to a certain presence.</DMSL_Faction_DigitalAngel.description>
   <DMSL_Faction_DigitalAngel.fixedName>Digital Angel</DMSL_Faction_DigitalAngel.fixedName>
+  <DMSL_Faction_DigitalAngel.pawnSingular>automatroid</DMSL_Faction_DigitalAngel.pawnSingular>
+  <DMSL_Faction_DigitalAngel.pawnsPlural>automatroids</DMSL_Faction_DigitalAngel.pawnsPlural>
 </LanguageData>

@@ -22,4 +22,8 @@
   <DMSL_ElectronicAngelSupport.description>A mech squad from "Electronic Angel" has arrived on the battlefield. They will help you defend your home.</DMSL_ElectronicAngelSupport.description>
   <DMSL_ElectronicAngelSupport.letterLabel>"Electronic Angel"</DMSL_ElectronicAngelSupport.letterLabel>
   <DMSL_ElectronicAngelSupport.letterText>A mech squad from "Electronic Angel" has arrived on the battlefield. They will help you defend your home.</DMSL_ElectronicAngelSupport.letterText>
+  <DMSL_GiftFromArmy.label>Gift from the Armed Colonial Fleet</DMSL_GiftFromArmy.label>
+  <DMSL_GiftFromArmy.description>A transport ship from the Armed Colonial Fleet has just arrived. To maintain friendship between both sides, they have sent a gift.</DMSL_GiftFromArmy.description>
+  <DMSL_GiftFromArmy.letterLabel>Gift from the Armed Colonial Fleet</DMSL_GiftFromArmy.letterLabel>
+  <DMSL_GiftFromArmy.letterText>A transport ship from the Armed Colonial Fleet has just arrived. To maintain friendship between both sides, they have sent a gift.</DMSL_GiftFromArmy.letterText>
 </LanguageData>

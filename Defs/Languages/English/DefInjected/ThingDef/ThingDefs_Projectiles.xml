@@ -5,4 +5,7 @@
   <Shell_BaitTarget.description>A special mortar round that generates an electronic decoy signal on impact, diverting aerial bombers to a new target. Used to redirect airstrikes to a chosen location.\n\n&lt;i&gt;"Best way to use it: drop it right on the raiders. They'll get blown sky-high by their own 'support'!"\n      — An anonymous soldier&lt;/i&gt;</Shell_BaitTarget.description>
   <Bullet_Shell_BaitTarget.label>Electronic Decoy Shell</Bullet_Shell_BaitTarget.label>
   <DMSL_Projectile_IED.label>IED</DMSL_Projectile_IED.label>
+  <DMSL_AutocannonRounds.label>Autocannon Round</DMSL_AutocannonRounds.label>
+  <DMSL_AutocannonRounds.description>High-velocity explosive round used for autocannon strafing support. Explodes on impact.</DMSL_AutocannonRounds.description>
+  <Mote_DMSL_PagerCarrierMarker.label>Pager Marker</Mote_DMSL_PagerCarrierMarker.label>
 </LanguageData>

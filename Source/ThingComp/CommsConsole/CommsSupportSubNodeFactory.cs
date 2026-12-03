@@ -29,7 +29,7 @@ namespace DMS_Legion
             foreach (var optionDef in DefDatabase<CommsAirSupportOptionDef>.AllDefs.Where(d => d.category == category))
             {
                 int goodwillCost = -Faction.OfPlayer.CalculateAdjustedGoodwillChange(faction, -optionDef.goodwillCostBase);
-                DiaOption opt = new DiaOption(optionDef.label + "（花费: " + goodwillCost + "好感度）");
+                DiaOption opt = new DiaOption("DMSL_Comms_SupportOptionWithCost".Translate(optionDef.label, goodwillCost));
 
                 if (CommsSupportCooldownTracker.Instance?.IsOnCooldown(optionDef) == true)
                 {

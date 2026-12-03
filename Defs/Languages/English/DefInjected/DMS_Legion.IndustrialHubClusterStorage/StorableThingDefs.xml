@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <!-- Defs/StorableThingDefs -->
+  <Storable_Steel.label>Steel</Storable_Steel.label>
+  <Storable_Tungsteel.label>Tungsteel</Storable_Tungsteel.label>
+  <Storable_ComponentStamped.label>Stamped Component</Storable_ComponentStamped.label>
+  <Storable_Artifuscle.label>Artifuscle</Storable_Artifuscle.label>
+  <Storable_Neurocomputer.label>Neurocomputer</Storable_Neurocomputer.label>
+  <Storable_ComponentFireControl.label>Fire Control Core</Storable_ComponentFireControl.label>
+  <Storable_ComponentControlChip.label>Cluster Control Chip</Storable_ComponentControlChip.label>
+  <Storable_Polyester.label>Polyester</Storable_Polyester.label>
+</LanguageData>

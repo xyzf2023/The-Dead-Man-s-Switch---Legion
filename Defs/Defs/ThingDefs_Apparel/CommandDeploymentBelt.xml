@@ -136,6 +136,7 @@
     <!-- 部署指挥鸟：复用 Fortified.Verb_Deploy，spawnDef 为指挥鸟种族 -->
     <verbs>
       <li>
+        <label>部署指挥鸟</label>
         <verbClass>Fortified.Verb_Deploy</verbClass>
         <commandIcon>UI/Gizmo/DeployCommandingBird</commandIcon>
         <spawnDef>DMSL_Drone_CommandingBird</spawnDef>

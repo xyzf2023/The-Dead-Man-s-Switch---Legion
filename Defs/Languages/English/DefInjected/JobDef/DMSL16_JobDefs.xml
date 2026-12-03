@@ -3,4 +3,12 @@
   <!-- 1.6 Defs/JobDefs -->
   <DMSL_Job_HighVoltageShockStrike.label>Discharge High-Voltage Shock</DMSL_Job_HighVoltageShockStrike.label>
   <DMSL_Job_HighVoltageShockStrike.reportString>Discharging High-Voltage Shock at {0}.</DMSL_Job_HighVoltageShockStrike.reportString>
+  <DMSL_AerialSupport_SelectTarget.reportString>Selecting aerial support target location</DMSL_AerialSupport_SelectTarget.reportString>
+  <DMSL_AerialSupport_SelectCustomLine.reportString>Selecting aerial support flight line</DMSL_AerialSupport_SelectCustomLine.reportString>
+  <DMSL_RaidCallAirSupport.reportString>Calling for air support...</DMSL_RaidCallAirSupport.reportString>
+  <DMSL_Job_DrillingBargeDeepDrill.label>Drill deep veins</DMSL_Job_DrillingBargeDeepDrill.label>
+  <DMSL_Job_DrillingBargeDeepDrill.reportString>Drilling deep mineral veins at target cell.</DMSL_Job_DrillingBargeDeepDrill.reportString>
+  <DMSL_Job_MechRepairMech.label>Repair mechanoid</DMSL_Job_MechRepairMech.label>
+  <DMSL_Job_MechRepairMech.reportString>Repairing {0}.</DMSL_Job_MechRepairMech.reportString>
+  <DMSL_StaticDefenseDirectiveChant.reportString>Executing static defense directive.</DMSL_StaticDefenseDirectiveChant.reportString>
 </LanguageData>

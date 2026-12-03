@@ -14,4 +14,7 @@
   <DMSL_Ability_HighVoltageShock.label>High-Voltage Shock</DMSL_Ability_HighVoltageShock.label>
   <DMSL_Ability_HighVoltageShock.description>Consumes 25% of the mechanoid's maximum energy to shock the target, causing 12 hours of electroshock coma.</DMSL_Ability_HighVoltageShock.description>
   <DMSL_Ability_HighVoltageShock.comps.0.disabledReason>High-Voltage Shock requires at least 26% maximum energy.</DMSL_Ability_HighVoltageShock.comps.0.disabledReason>
+  <DMSL_Ability_MechReconstruction.comps.0.failedMessage>Can only be used on friendly mechanoid corpses.</DMSL_Ability_MechReconstruction.comps.0.failedMessage>
+  <DMSL_Ability_MedicalGlue.label>Medical Glue</DMSL_Ability_MedicalGlue.label>
+  <DMSL_Ability_MedicalGlue.description>Medical glue sprayed over a patient to rapidly seal bleeding wounds. Commonly used for emergency battlefield hemostasis.</DMSL_Ability_MedicalGlue.description>
 </LanguageData>

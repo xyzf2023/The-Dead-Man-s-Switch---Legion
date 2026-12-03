@@ -96,7 +96,7 @@ namespace DMS_Legion.AXF12
                 }
                 else
                 {
-                    faction.SetRelationDirect(Faction.OfPlayer, FactionRelationKind.Hostile, true, "领空冒犯", null);
+                    faction.SetRelationDirect(Faction.OfPlayer, FactionRelationKind.Hostile, true, "DMSL_AXF12_AirspaceViolation".Translate(), null);
                 }
             }
 

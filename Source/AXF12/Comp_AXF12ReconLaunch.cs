@@ -70,15 +70,15 @@ namespace DMS_Legion.AXF12
 
             if (LaunchableComp == null)
             {
-                command.Disable("发射组件缺失，无法执行侦察。");
+                command.Disable("DMSL_AXF12_Disable_MissingLaunch_Recon".Translate());
             }
             else if (TransporterComp == null)
             {
-                command.Disable("运输组件缺失，无法执行侦察。");
+                command.Disable("DMSL_AXF12_Disable_MissingTransporter_Recon".Translate());
             }
             else if (parent.Faction == null)
             {
-                command.Disable("目标阵营无效，无法执行侦察。");
+                command.Disable("DMSL_AXF12_Disable_InvalidFaction_Recon".Translate());
             }
             else if (!LaunchableComp.CanLaunch(null).Accepted)
             {
@@ -120,15 +120,15 @@ namespace DMS_Legion.AXF12
             }
             else if (LaunchableComp == null)
             {
-                interceptCommand.Disable("发射组件缺失，无法执行。");
+                interceptCommand.Disable("DMSL_AXF12_Disable_MissingLaunch_Generic".Translate());
             }
             else if (TransporterComp == null)
             {
-                interceptCommand.Disable("运输组件缺失，无法执行。");
+                interceptCommand.Disable("DMSL_AXF12_Disable_MissingTransporter_Generic".Translate());
             }
             else if (parent.Faction == null)
             {
-                interceptCommand.Disable("目标阵营无效，无法执行。");
+                interceptCommand.Disable("DMSL_AXF12_Disable_InvalidFaction_Generic".Translate());
             }
             else if (!LaunchableComp.CanLaunch(null).Accepted)
             {
@@ -167,15 +167,15 @@ namespace DMS_Legion.AXF12
 
             if (parent.GetComp<CompAXF12AmmoReserve>() == null)
             {
-                bombCommand.Disable("航弹储备组件缺失。");
+                bombCommand.Disable("DMSL_AXF12_Disable_MissingAmmoReserve".Translate());
             }
             else if (LaunchableComp == null)
             {
-                bombCommand.Disable("发射组件缺失，无法执行轰炸。");
+                bombCommand.Disable("DMSL_AXF12_Disable_MissingLaunch_Bomb".Translate());
             }
             else if (TransporterComp == null)
             {
-                bombCommand.Disable("运输组件缺失，无法执行轰炸。");
+                bombCommand.Disable("DMSL_AXF12_Disable_MissingTransporter_Bomb".Translate());
             }
             else if (parent.Faction == null)
             {
@@ -302,7 +302,7 @@ namespace DMS_Legion.AXF12
             var launchable = LaunchableComp;
             if (launchable == null)
             {
-                Messages.Message("发射组件缺失，无法执行轰炸。", MessageTypeDefOf.RejectInput);
+                Messages.Message("DMSL_AXF12_Disable_MissingLaunch_Bomb".Translate(), MessageTypeDefOf.RejectInput);
                 return;
             }
 
@@ -680,14 +680,14 @@ namespace DMS_Legion.AXF12
             var launchable = LaunchableComp;
             if (launchable == null || parent.Map?.Parent == null)
             {
-                Messages.Message("发射组件缺失，无法执行轰炸。", MessageTypeDefOf.RejectInput);
+                Messages.Message("DMSL_AXF12_Disable_MissingLaunch_Bomb".Translate(), MessageTypeDefOf.RejectInput);
                 return;
             }
 
             var transporter = TransporterComp;
             if (transporter == null)
             {
-                Messages.Message("运输组件缺失，无法执行轰炸。", MessageTypeDefOf.RejectInput);
+                Messages.Message("DMSL_AXF12_Disable_MissingTransporter_Bomb".Translate(), MessageTypeDefOf.RejectInput);
                 return;
             }
 
@@ -788,13 +788,13 @@ namespace DMS_Legion.AXF12
             var launchable = LaunchableComp;
             if (launchable == null || parent.Map?.Parent == null)
             {
-                Messages.Message("发射组件缺失，无法执行拦截。", MessageTypeDefOf.RejectInput);
+                Messages.Message("DMSL_AXF12_Disable_MissingLaunch_Intercept".Translate(), MessageTypeDefOf.RejectInput);
                 return;
             }
             var transporter = TransporterComp;
             if (transporter == null)
             {
-                Messages.Message("运输组件缺失，无法执行拦截。", MessageTypeDefOf.RejectInput);
+                Messages.Message("DMSL_AXF12_Disable_MissingTransporter_Intercept".Translate(), MessageTypeDefOf.RejectInput);
                 return;
             }
             EnsureTransporterGroup(transporter, parent.Map);
@@ -848,7 +848,7 @@ namespace DMS_Legion.AXF12
             var launchable = LaunchableComp;
             if (launchable == null)
             {
-                Messages.Message("发射组件缺失，无法执行侦察。", MessageTypeDefOf.RejectInput);
+                Messages.Message("DMSL_AXF12_Disable_MissingLaunch_Recon".Translate(), MessageTypeDefOf.RejectInput);
                 return;
             }
 
@@ -984,14 +984,14 @@ namespace DMS_Legion.AXF12
             var launchable = LaunchableComp;
             if (launchable == null || parent.Map?.Parent == null)
             {
-                Messages.Message("发射组件缺失，无法执行侦察。", MessageTypeDefOf.RejectInput);
+                Messages.Message("DMSL_AXF12_Disable_MissingLaunch_Recon".Translate(), MessageTypeDefOf.RejectInput);
                 return;
             }
 
             var transporter = TransporterComp;
             if (transporter == null)
             {
-                Messages.Message("运输组件缺失，无法执行侦察。", MessageTypeDefOf.RejectInput);
+                Messages.Message("DMSL_AXF12_Disable_MissingTransporter_Recon".Translate(), MessageTypeDefOf.RejectInput);
                 return;
             }
 

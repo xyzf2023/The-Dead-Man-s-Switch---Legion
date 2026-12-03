@@ -12,4 +12,12 @@
   <DMS_GrayKnights_UpgradeTree.nodes.2.description>New composite armor package significantly improves tank defense.</DMS_GrayKnights_UpgradeTree.nodes.2.description>
   <DMS_GrayKnights_UpgradeTree.nodes.3.label>Self-Propelled AA Gun System</DMS_GrayKnights_UpgradeTree.nodes.3.label>
   <DMS_GrayKnights_UpgradeTree.nodes.3.description>Anti-aircraft artillery system.</DMS_GrayKnights_UpgradeTree.nodes.3.description>
+  <!-- Upgrade turret gizmo labels -->
+  <DMS_GrayKnights_UpgradeTree.nodes.0.upgrades.0.turrets.0.gizmoLabel>Main Turret</DMS_GrayKnights_UpgradeTree.nodes.0.upgrades.0.turrets.0.gizmoLabel>
+  <DMS_GrayKnights_UpgradeTree.nodes.0.upgrades.0.turrets.1.gizmoLabel>Coaxial MG</DMS_GrayKnights_UpgradeTree.nodes.0.upgrades.0.turrets.1.gizmoLabel>
+  <DMS_GrayKnights_UpgradeTree.nodes.0.upgrades.0.turrets.3.gizmoLabel>Smoke Launcher</DMS_GrayKnights_UpgradeTree.nodes.0.upgrades.0.turrets.3.gizmoLabel>
+  <DMS_GrayKnights_UpgradeTree.nodes.0.upgrades.0.turrets.4.gizmoLabel>Twin Machine Gun</DMS_GrayKnights_UpgradeTree.nodes.0.upgrades.0.turrets.4.gizmoLabel>
+  <DMS_GrayKnights_UpgradeTree.nodes.0.upgrades.0.turrets.5.gizmoLabel>Mortar</DMS_GrayKnights_UpgradeTree.nodes.0.upgrades.0.turrets.5.gizmoLabel>
+  <DMS_GrayKnights_UpgradeTree.nodes.1.upgrades.0.turrets.0.gizmoLabel>PZH2000 Self-Propelled Howitzer System</DMS_GrayKnights_UpgradeTree.nodes.1.upgrades.0.turrets.0.gizmoLabel>
+  <DMS_GrayKnights_UpgradeTree.nodes.3.upgrades.0.turrets.0.gizmoLabel>Main Turret</DMS_GrayKnights_UpgradeTree.nodes.3.upgrades.0.turrets.0.gizmoLabel>
 </LanguageData>

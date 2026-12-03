@@ -21,7 +21,7 @@ namespace DMS_Legion
         /// <summary>
         /// 禁用原因文本
         /// </summary>
-        public string disabledReason = "释放高压电击需要至少50%最大能量";
+        public string disabledReason = "High-Voltage Shock requires at least 50% maximum energy.";
     }
 
     /// <summary>

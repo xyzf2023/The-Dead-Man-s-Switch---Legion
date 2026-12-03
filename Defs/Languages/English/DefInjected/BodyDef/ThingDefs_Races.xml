@@ -2,5 +2,58 @@
 <LanguageData>
   <!-- Defs/ThingDefs_Races - BodyDef -->
   <DMSL_MechanicsCavalryman_TypeA.label>Scout Body Type</DMSL_MechanicsCavalryman_TypeA.label>
+  <DMSL_MechanicsCavalryman_TypeA.corePart.parts.0.parts.0.parts.1.customLabel>center optical sensor</DMSL_MechanicsCavalryman_TypeA.corePart.parts.0.parts.0.parts.1.customLabel>
+  <DMSL_MechanicsCavalryman_TypeA.corePart.parts.0.parts.0.parts.2.customLabel>left infrared sensor</DMSL_MechanicsCavalryman_TypeA.corePart.parts.0.parts.0.parts.2.customLabel>
+  <DMSL_MechanicsCavalryman_TypeA.corePart.parts.0.parts.0.parts.3.customLabel>right infrared sensor</DMSL_MechanicsCavalryman_TypeA.corePart.parts.0.parts.0.parts.3.customLabel>
+  <DMSL_MechanicsCavalryman_TypeA.corePart.parts.0.parts.0.parts.4.customLabel>left optical sensor</DMSL_MechanicsCavalryman_TypeA.corePart.parts.0.parts.0.parts.4.customLabel>
+  <DMSL_MechanicsCavalryman_TypeA.corePart.parts.0.parts.0.parts.5.customLabel>right optical sensor</DMSL_MechanicsCavalryman_TypeA.corePart.parts.0.parts.0.parts.5.customLabel>
+  <DMSL_MechanicsCavalryman_TypeA.corePart.parts.0.parts.0.parts.6.customLabel>left auditory sensor</DMSL_MechanicsCavalryman_TypeA.corePart.parts.0.parts.0.parts.6.customLabel>
+  <DMSL_MechanicsCavalryman_TypeA.corePart.parts.0.parts.0.parts.7.customLabel>right auditory sensor</DMSL_MechanicsCavalryman_TypeA.corePart.parts.0.parts.0.parts.7.customLabel>
+  <DMSL_MechanicsCavalryman_TypeA.corePart.parts.1.customLabel>left shoulder</DMSL_MechanicsCavalryman_TypeA.corePart.parts.1.customLabel>
+  <DMSL_MechanicsCavalryman_TypeA.corePart.parts.1.parts.0.customLabel>left arm</DMSL_MechanicsCavalryman_TypeA.corePart.parts.1.parts.0.customLabel>
+  <DMSL_MechanicsCavalryman_TypeA.corePart.parts.1.parts.0.parts.0.customLabel>left hand</DMSL_MechanicsCavalryman_TypeA.corePart.parts.1.parts.0.parts.0.customLabel>
+  <DMSL_MechanicsCavalryman_TypeA.corePart.parts.1.parts.0.parts.0.parts.0.customLabel>left pinky</DMSL_MechanicsCavalryman_TypeA.corePart.parts.1.parts.0.parts.0.parts.0.customLabel>
+  <DMSL_MechanicsCavalryman_TypeA.corePart.parts.1.parts.0.parts.0.parts.1.customLabel>left middle finger</DMSL_MechanicsCavalryman_TypeA.corePart.parts.1.parts.0.parts.0.parts.1.customLabel>
+  <DMSL_MechanicsCavalryman_TypeA.corePart.parts.1.parts.0.parts.0.parts.2.customLabel>left index finger</DMSL_MechanicsCavalryman_TypeA.corePart.parts.1.parts.0.parts.0.parts.2.customLabel>
+  <DMSL_MechanicsCavalryman_TypeA.corePart.parts.1.parts.0.parts.0.parts.3.customLabel>left thumb</DMSL_MechanicsCavalryman_TypeA.corePart.parts.1.parts.0.parts.0.parts.3.customLabel>
+  <DMSL_MechanicsCavalryman_TypeA.corePart.parts.2.customLabel>right shoulder</DMSL_MechanicsCavalryman_TypeA.corePart.parts.2.customLabel>
+  <DMSL_MechanicsCavalryman_TypeA.corePart.parts.2.parts.0.customLabel>right arm</DMSL_MechanicsCavalryman_TypeA.corePart.parts.2.parts.0.customLabel>
+  <DMSL_MechanicsCavalryman_TypeA.corePart.parts.2.parts.0.parts.0.customLabel>right hand</DMSL_MechanicsCavalryman_TypeA.corePart.parts.2.parts.0.parts.0.customLabel>
+  <DMSL_MechanicsCavalryman_TypeA.corePart.parts.2.parts.0.parts.0.parts.0.customLabel>right pinky</DMSL_MechanicsCavalryman_TypeA.corePart.parts.2.parts.0.parts.0.parts.0.customLabel>
+  <DMSL_MechanicsCavalryman_TypeA.corePart.parts.2.parts.0.parts.0.parts.1.customLabel>right middle finger</DMSL_MechanicsCavalryman_TypeA.corePart.parts.2.parts.0.parts.0.parts.1.customLabel>
+  <DMSL_MechanicsCavalryman_TypeA.corePart.parts.2.parts.0.parts.0.parts.2.customLabel>right index finger</DMSL_MechanicsCavalryman_TypeA.corePart.parts.2.parts.0.parts.0.parts.2.customLabel>
+  <DMSL_MechanicsCavalryman_TypeA.corePart.parts.2.parts.0.parts.0.parts.3.customLabel>right thumb</DMSL_MechanicsCavalryman_TypeA.corePart.parts.2.parts.0.parts.0.parts.3.customLabel>
+  <DMSL_MechanicsCavalryman_TypeA.corePart.parts.3.customLabel>front-left mechanical horse leg</DMSL_MechanicsCavalryman_TypeA.corePart.parts.3.customLabel>
+  <DMSL_MechanicsCavalryman_TypeA.corePart.parts.3.parts.0.customLabel>front-left mechanical horse hoof</DMSL_MechanicsCavalryman_TypeA.corePart.parts.3.parts.0.customLabel>
+  <DMSL_MechanicsCavalryman_TypeA.corePart.parts.4.customLabel>front-right mechanical horse leg</DMSL_MechanicsCavalryman_TypeA.corePart.parts.4.customLabel>
+  <DMSL_MechanicsCavalryman_TypeA.corePart.parts.4.parts.0.customLabel>front-right mechanical horse hoof</DMSL_MechanicsCavalryman_TypeA.corePart.parts.4.parts.0.customLabel>
+  <DMSL_MechanicsCavalryman_TypeA.corePart.parts.5.customLabel>rear-left mechanical horse leg</DMSL_MechanicsCavalryman_TypeA.corePart.parts.5.customLabel>
+  <DMSL_MechanicsCavalryman_TypeA.corePart.parts.5.parts.0.customLabel>rear-left mechanical horse hoof</DMSL_MechanicsCavalryman_TypeA.corePart.parts.5.parts.0.customLabel>
+  <DMSL_MechanicsCavalryman_TypeA.corePart.parts.6.customLabel>rear-right mechanical horse leg</DMSL_MechanicsCavalryman_TypeA.corePart.parts.6.customLabel>
+  <DMSL_MechanicsCavalryman_TypeA.corePart.parts.6.parts.0.customLabel>rear-right mechanical horse hoof</DMSL_MechanicsCavalryman_TypeA.corePart.parts.6.parts.0.customLabel>
+  <DMSL_MechanicsCavalryman_TypeA.corePart.parts.7.customLabel>waist armor plate</DMSL_MechanicsCavalryman_TypeA.corePart.parts.7.customLabel>
+  <DMSL_MechanicsCavalryman_TypeA.corePart.parts.8.customLabel>chest armor plate</DMSL_MechanicsCavalryman_TypeA.corePart.parts.8.customLabel>
+  <DMSL_MechanicsCavalryman_TypeA.corePart.parts.9.customLabel>main battery</DMSL_MechanicsCavalryman_TypeA.corePart.parts.9.customLabel>
+  <DMSL_MechanicsCavalryman_TypeA.corePart.parts.10.customLabel>first auxiliary battery</DMSL_MechanicsCavalryman_TypeA.corePart.parts.10.customLabel>
+  <DMSL_MechanicsCavalryman_TypeA.corePart.parts.11.customLabel>second auxiliary battery</DMSL_MechanicsCavalryman_TypeA.corePart.parts.11.customLabel>
   <DMSL_Body_Terra.label>Terra</DMSL_Body_Terra.label>
+  <DMSL_Body_Terra.corePart.customLabel>torso</DMSL_Body_Terra.corePart.customLabel>
+  <DMSL_Body_Terra.corePart.parts.0.customLabel>spine</DMSL_Body_Terra.corePart.parts.0.customLabel>
+  <DMSL_Body_Terra.corePart.parts.1.customLabel>reactor</DMSL_Body_Terra.corePart.parts.1.customLabel>
+  <DMSL_Body_Terra.corePart.parts.2.customLabel>neck</DMSL_Body_Terra.corePart.parts.2.customLabel>
+  <DMSL_Body_Terra.corePart.parts.2.parts.0.customLabel>head</DMSL_Body_Terra.corePart.parts.2.parts.0.customLabel>
+  <DMSL_Body_Terra.corePart.parts.2.parts.0.parts.0.customLabel>skull</DMSL_Body_Terra.corePart.parts.2.parts.0.parts.0.customLabel>
+  <DMSL_Body_Terra.corePart.parts.2.parts.0.parts.0.parts.0.customLabel>brain</DMSL_Body_Terra.corePart.parts.2.parts.0.parts.0.parts.0.customLabel>
+  <DMSL_Body_Terra.corePart.parts.2.parts.0.parts.1.customLabel>left optical sensor</DMSL_Body_Terra.corePart.parts.2.parts.0.parts.1.customLabel>
+  <DMSL_Body_Terra.corePart.parts.2.parts.0.parts.2.customLabel>right optical sensor</DMSL_Body_Terra.corePart.parts.2.parts.0.parts.2.customLabel>
+  <DMSL_Body_Terra.corePart.parts.3.customLabel>left shoulder</DMSL_Body_Terra.corePart.parts.3.customLabel>
+  <DMSL_Body_Terra.corePart.parts.3.parts.0.customLabel>left arm</DMSL_Body_Terra.corePart.parts.3.parts.0.customLabel>
+  <DMSL_Body_Terra.corePart.parts.3.parts.0.parts.0.customLabel>left hand</DMSL_Body_Terra.corePart.parts.3.parts.0.parts.0.customLabel>
+  <DMSL_Body_Terra.corePart.parts.4.customLabel>right shoulder</DMSL_Body_Terra.corePart.parts.4.customLabel>
+  <DMSL_Body_Terra.corePart.parts.4.parts.0.customLabel>right arm</DMSL_Body_Terra.corePart.parts.4.parts.0.customLabel>
+  <DMSL_Body_Terra.corePart.parts.4.parts.0.parts.0.customLabel>right hand</DMSL_Body_Terra.corePart.parts.4.parts.0.parts.0.customLabel>
+  <DMSL_Body_Terra.corePart.parts.6.customLabel>left leg</DMSL_Body_Terra.corePart.parts.6.customLabel>
+  <DMSL_Body_Terra.corePart.parts.6.parts.0.customLabel>left foot</DMSL_Body_Terra.corePart.parts.6.parts.0.customLabel>
+  <DMSL_Body_Terra.corePart.parts.7.customLabel>right leg</DMSL_Body_Terra.corePart.parts.7.customLabel>
+  <DMSL_Body_Terra.corePart.parts.7.parts.0.customLabel>right foot</DMSL_Body_Terra.corePart.parts.7.parts.0.customLabel>
 </LanguageData>

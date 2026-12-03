@@ -91,7 +91,7 @@ namespace DMS_Legion.GroundSupport.Items
             reloadable.UsedOnce();
 
             // 发送提示消息（选点完成）
-            Messages.Message("请求已发送，支援即将到达".Translate(),
+            Messages.Message("DMSL_AirSupport_RequestSent".Translate(),
                 new TargetInfo(targetCell, pawn.Map),
                 MessageTypeDefOf.NeutralEvent);
 

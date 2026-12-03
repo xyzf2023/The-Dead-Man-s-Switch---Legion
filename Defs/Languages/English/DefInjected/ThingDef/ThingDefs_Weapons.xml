@@ -8,14 +8,24 @@
   <DMSL_Bullet_2AutomatroidHeavyShotgun.label>Automatroid Heavy Shotgun (Stun)</DMSL_Bullet_2AutomatroidHeavyShotgun.label>
   <DMSL_Weapon_AutomatroidHeavyShotgun.label>Automatroid Heavy Shotgun</DMSL_Weapon_AutomatroidHeavyShotgun.label>
   <DMSL_Weapon_AutomatroidHeavyShotgun.description>A large-caliber shotgun usable only by mechanoids or power-armored personnel. Can fire stun rounds.</DMSL_Weapon_AutomatroidHeavyShotgun.description>
+  <DMSL_Weapon_AutomatroidHeavyShotgun.comps.1.mainWeaponLabel>Buckshot</DMSL_Weapon_AutomatroidHeavyShotgun.comps.1.mainWeaponLabel>
+  <DMSL_Weapon_AutomatroidHeavyShotgun.comps.1.secondaryWeaponLabel>Flashbang</DMSL_Weapon_AutomatroidHeavyShotgun.comps.1.secondaryWeaponLabel>
+  <DMSL_Weapon_AutomatroidHeavyShotgun.comps.1.description>Switch mode</DMSL_Weapon_AutomatroidHeavyShotgun.comps.1.description>
   <DMSL_Weapon_CompetitiveRifle.label>Competitive Rifle</DMSL_Weapon_CompetitiveRifle.label>
   <DMSL_Weapon_CompetitiveRifle.description>A competitive rifle that switches between semi-auto and full-auto. An ideal choice for full-auto beginners.</DMSL_Weapon_CompetitiveRifle.description>
+  <DMSL_Weapon_CompetitiveRifle.comps.1.mainWeaponLabel>Full-Auto</DMSL_Weapon_CompetitiveRifle.comps.1.mainWeaponLabel>
+  <DMSL_Weapon_CompetitiveRifle.comps.1.secondaryWeaponLabel>Semi-Auto</DMSL_Weapon_CompetitiveRifle.comps.1.secondaryWeaponLabel>
+  <DMSL_Weapon_CompetitiveRifle.comps.1.description>Switch mode</DMSL_Weapon_CompetitiveRifle.comps.1.description>
   <DMSL_Bullet_2AutomatroidAssaultRifle.label>Automatroid Assault Rifle Round</DMSL_Bullet_2AutomatroidAssaultRifle.label>
   <DMSL_Bullet_40mm.label>81mm High-Explosive Shell</DMSL_Bullet_40mm.label>
   <DMSL_Weapon_AutomatroidAssaultRifle.label>Automatroid Assault Rifle (Underbarrel Grenade Launcher)</DMSL_Weapon_AutomatroidAssaultRifle.label>
   <DMSL_Weapon_AutomatroidAssaultRifle.description>An automatroid assault rifle with an underbarrel grenade launcher.</DMSL_Weapon_AutomatroidAssaultRifle.description>
+  <DMSL_Weapon_AutomatroidAssaultRifle.comps.1.mainWeaponLabel>Underbarrel Grenade Launcher</DMSL_Weapon_AutomatroidAssaultRifle.comps.1.mainWeaponLabel>
+  <DMSL_Weapon_AutomatroidAssaultRifle.comps.1.secondaryWeaponLabel>Semi-Auto</DMSL_Weapon_AutomatroidAssaultRifle.comps.1.secondaryWeaponLabel>
+  <DMSL_Weapon_AutomatroidAssaultRifle.comps.1.description>This weapon is equipped with an underbarrel grenade launcher.</DMSL_Weapon_AutomatroidAssaultRifle.comps.1.description>
   <DMSL_Weapon_Lance.label>Knight's Lance</DMSL_Weapon_Lance.label>
   <DMSL_Weapon_Lance.description>A cavalry lance designed for Scouts. Damage increases with movement speed.\n\n&lt;i&gt;"Past a certain speed threshold, the lance becomes unstoppable."&lt;/i&gt;</DMSL_Weapon_Lance.description>
+  <DMSL_Weapon_Lance.tools.0.label>lance tip</DMSL_Weapon_Lance.tools.0.label>
   <DMSL_Weapon_IED.label>IED</DMSL_Weapon_IED.label>
   <DMSL_Weapon_IED.description>As you can see, this is a remote-detonated bomb. Up to four can be deployed at once.</DMSL_Weapon_IED.description>
   <DMSL_Bullet_2HuntingRifle.label>Hunting Rifle Round</DMSL_Bullet_2HuntingRifle.label>

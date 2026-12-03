@@ -2,8 +2,13 @@
 <LanguageData>
   <!-- AncientCorps Defs/RecipeDefs -->
   <DMSL_Make_STGeorge.label>Assemble Saint George</DMSL_Make_STGeorge.label>
+  <DMSL_Make_STGeorge.description>Assemble a Saint George.</DMSL_Make_STGeorge.description>
   <DMSL_Make_panzer.label>Gestate Panzer</DMSL_Make_panzer.label>
+  <DMSL_Make_panzer.description>Assemble a Panzer.</DMSL_Make_panzer.description>
   <DMSL_Make_leopard.label>Assemble Leopard</DMSL_Make_leopard.label>
+  <DMSL_Make_leopard.description>Assemble a Leopard.</DMSL_Make_leopard.description>
   <DMSL_Make_IronFace.label>Assemble Iron Face</DMSL_Make_IronFace.label>
+  <DMSL_Make_IronFace.description>Assemble an Iron Face.</DMSL_Make_IronFace.description>
   <DMSL_Make_ZBZ59D.label>Assemble Trench</DMSL_Make_ZBZ59D.label>
+  <DMSL_Make_ZBZ59D.description>Assemble a Trench.</DMSL_Make_ZBZ59D.description>
 </LanguageData>

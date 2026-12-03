@@ -19,4 +19,21 @@
   <DMSL_AerialSupport_ToxGas.description>Drop a large tox gas bomb on the target location, creating a tox gas cloud within a 30-tile radius.</DMSL_AerialSupport_ToxGas.description>
   <DMSL_AerialSupport_FirefoamRipple.label>Drop Firefoam</DMSL_AerialSupport_FirefoamRipple.label>
   <DMSL_AerialSupport_FirefoamRipple.description>Spray firefoam at the target location, extinguishing fires within a 30-tile radius.</DMSL_AerialSupport_FirefoamRipple.description>
+  <DMSL_AerialSupport_Smoke.label>Drop Smoke Shell</DMSL_AerialSupport_Smoke.label>
+  <DMSL_AerialSupport_Smoke.description>Drop a large smoke shell at the target location to conceal operations.</DMSL_AerialSupport_Smoke.description>
+  <DMSL_AerialSupport_Emp.label>EMP Pulse</DMSL_AerialSupport_Emp.label>
+  <DMSL_AerialSupport_Emp.description>Drop an electromagnetic pulse bomb at the target location. The powerful EMP disables all electrical devices, turrets, and mechanoids in range, and scorches mechanoid core processors.\nNote: This pulse has no IFF and will affect friendly units.</DMSL_AerialSupport_Emp.description>
+  <DMSL_AerialSupport_AncientCorps.label>Ancient Corps Bombing Support</DMSL_AerialSupport_AncientCorps.label>
+  <DMSL_AerialSupport_AncientCorps.description>Bombing support from the Ancient Main Battle Division.</DMSL_AerialSupport_AncientCorps.description>
+  <DMSL_AerialSupport_AncientCorpsRaid.label>Ancient Corps Bombing</DMSL_AerialSupport_AncientCorpsRaid.label>
+  <DMSL_AerialSupport_AncientCorpsRaid.description>Bombing strike from the Ancient Main Battle Division.</DMSL_AerialSupport_AncientCorpsRaid.description>
+  <DMSL_AerialSupport_ArmyEnemyRaid.label>Armed Colonial Fleet Airstrike</DMSL_AerialSupport_ArmyEnemyRaid.label>
+  <DMSL_AerialSupport_ArmyEnemyRaid.description>Bombing strike from the Armed Colonial Fleet.</DMSL_AerialSupport_ArmyEnemyRaid.description>
+  <DMSL_AerialSupport_CM4.label>CM-4 Cruise Missile Strike</DMSL_AerialSupport_CM4.label>
+  <DMSL_AerialSupport_CM4.description>Call a CM-4 cruise missile strike on the target location. The CM-4 has a wide blast radius; ensure no friendly units are within 50 cells of the impact point.</DMSL_AerialSupport_CM4.description>
+  <DMSL_AerialSupport_CM4.effectComps.0.message>CM-4 cruise missile strike has arrived.</DMSL_AerialSupport_CM4.effectComps.0.message>
+  <DMSL_AerialSupport_AMS2.label>ASM-2 "White Shark" Missile Salvo</DMSL_AerialSupport_AMS2.label>
+  <DMSL_AerialSupport_AMS2.description>Strike target locations with an ASM-2 "White Shark" missile salvo. Specify five target coordinates, and the salvo will strike each coordinate in sequence.</DMSL_AerialSupport_AMS2.description>
+  <DMSL_AerialSupport_ArmyRecon.label>Armed Colonial Fleet Recon</DMSL_AerialSupport_ArmyRecon.label>
+  <DMSL_AerialSupport_ArmyRecon.description>Reconnaissance flight from the Armed Colonial Fleet.</DMSL_AerialSupport_ArmyRecon.description>
 </LanguageData>

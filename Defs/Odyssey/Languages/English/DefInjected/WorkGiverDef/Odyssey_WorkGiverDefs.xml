@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <!-- Odyssey Defs/WorkGiverDefs -->
+  <DMSL_WorkGiver_FillAXF12Ammo.label>load aerial bombs</DMSL_WorkGiver_FillAXF12Ammo.label>
+  <DMSL_WorkGiver_FillAXF12Ammo.verb>load</DMSL_WorkGiver_FillAXF12Ammo.verb>
+  <DMSL_WorkGiver_FillAXF12Ammo.gerund>loading aerial bombs</DMSL_WorkGiver_FillAXF12Ammo.gerund>
+</LanguageData>
