@@ -353,4 +353,27 @@
   <DMSL_FleetCommunicator_Desc>使用联络器与武装殖民舰队通讯。</DMSL_FleetCommunicator_Desc>
   <DMSL_FleetCommunicator_WearerUnavailable>穿戴者当前无法使用联络器。</DMSL_FleetCommunicator_WearerUnavailable>
   <DMSL_FleetCommunicator_FactionUnavailable>武装殖民舰队不可联络。</DMSL_FleetCommunicator_FactionUnavailable>
+
+  <!-- 补齐：技能、通讯台、空中支援与 AXF-12 -->
+  <DMSL_ClusterConstruction>集群建设</DMSL_ClusterConstruction>
+  <DMSL_ClusterConstructionDesc>打开工业中枢集群建设管理界面。</DMSL_ClusterConstructionDesc>
+  <DMSL_HighVoltageShock_InvalidTarget>无效目标。</DMSL_HighVoltageShock_InvalidTarget>
+  <DMSL_HighVoltageShock_NotFlesh>高压电击只能对血肉生物使用。</DMSL_HighVoltageShock_NotFlesh>
+  <DMSL_AirSupport_RequestSent>请求已发送，支援即将到达</DMSL_AirSupport_RequestSent>
+  <DMSL_Comms_TargetInvalid>目标无效。</DMSL_Comms_TargetInvalid>
+  <DMSL_Comms_MapNotLoaded>该地图未加载。</DMSL_Comms_MapNotLoaded>
+  <DMSL_Comms_NoAccessibleSite>该位置没有可进入的地点。</DMSL_Comms_NoAccessibleSite>
+  <DMSL_Comms_SupportOptionWithCost>{0}（花费: {1}好感度）</DMSL_Comms_SupportOptionWithCost>
+  <DMSL_AXF12_AirspaceViolation>领空冒犯</DMSL_AXF12_AirspaceViolation>
+  <DMSL_AXF12_Disable_MissingLaunch_Recon>发射组件缺失，无法执行侦察。</DMSL_AXF12_Disable_MissingLaunch_Recon>
+  <DMSL_AXF12_Disable_MissingTransporter_Recon>运输组件缺失，无法执行侦察。</DMSL_AXF12_Disable_MissingTransporter_Recon>
+  <DMSL_AXF12_Disable_InvalidFaction_Recon>目标阵营无效，无法执行侦察。</DMSL_AXF12_Disable_InvalidFaction_Recon>
+  <DMSL_AXF12_Disable_MissingLaunch_Generic>发射组件缺失，无法执行。</DMSL_AXF12_Disable_MissingLaunch_Generic>
+  <DMSL_AXF12_Disable_MissingTransporter_Generic>运输组件缺失，无法执行。</DMSL_AXF12_Disable_MissingTransporter_Generic>
+  <DMSL_AXF12_Disable_InvalidFaction_Generic>目标阵营无效，无法执行。</DMSL_AXF12_Disable_InvalidFaction_Generic>
+  <DMSL_AXF12_Disable_MissingAmmoReserve>航弹储备组件缺失。</DMSL_AXF12_Disable_MissingAmmoReserve>
+  <DMSL_AXF12_Disable_MissingLaunch_Bomb>发射组件缺失，无法执行轰炸。</DMSL_AXF12_Disable_MissingLaunch_Bomb>
+  <DMSL_AXF12_Disable_MissingTransporter_Bomb>运输组件缺失，无法执行轰炸。</DMSL_AXF12_Disable_MissingTransporter_Bomb>
+  <DMSL_AXF12_Disable_MissingLaunch_Intercept>发射组件缺失，无法执行拦截。</DMSL_AXF12_Disable_MissingLaunch_Intercept>
+  <DMSL_AXF12_Disable_MissingTransporter_Intercept>运输组件缺失，无法执行拦截。</DMSL_AXF12_Disable_MissingTransporter_Intercept>
 </LanguageData>

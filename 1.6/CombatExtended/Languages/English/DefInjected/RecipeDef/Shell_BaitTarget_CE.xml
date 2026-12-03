@@ -4,4 +4,5 @@
   <MakeDMSL_Shell_BaitTarget.label>Craft 81mm electronic decoy shells x5</MakeDMSL_Shell_BaitTarget.label>
   <MakeDMSL_Shell_BaitTarget.description>Craft 5 81mm electronic decoy mortar shells.</MakeDMSL_Shell_BaitTarget.description>
   <MakeDMSL_Shell_BaitTarget.jobString>Making 81mm electronic decoy mortar shells.</MakeDMSL_Shell_BaitTarget.jobString>
+  <MakeDMSL_Shell_BaitTarget.modExtensions.0.genericLabel>Craft 81mm electronic decoy shells x5</MakeDMSL_Shell_BaitTarget.modExtensions.0.genericLabel>
 </LanguageData>

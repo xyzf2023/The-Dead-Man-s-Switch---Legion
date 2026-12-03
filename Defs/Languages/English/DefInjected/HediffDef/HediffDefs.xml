@@ -11,4 +11,16 @@
   <DMSL_Hediff_RadiationCorrosion.description>Massive radiation pierces flesh and armor alike, damaging cellular structures and electronics. Neither organics nor mechanoids can long survive such intense exposure.</DMSL_Hediff_RadiationCorrosion.description>
   <DMSL_Hediff_BandwidthAmplification.label>Bandwidth amplification</DMSL_Hediff_BandwidthAmplification.label>
   <DMSL_Hediff_BandwidthAmplification.description>The bandwidth amplifier is providing bandwidth to this unit.</DMSL_Hediff_BandwidthAmplification.description>
+  <DMSL_Hediff_RadiationCorrosion.stages.0.label>radiation corrosion</DMSL_Hediff_RadiationCorrosion.stages.0.label>
+  <DMSL_Hediff_EmergencyRepairBuff.label>Emergency Repair Mode</DMSL_Hediff_EmergencyRepairBuff.label>
+  <DMSL_Hediff_EmergencyRepairBuff.description>The mechanoid enters emergency repair mode, gaining 500% repair speed for three hours.</DMSL_Hediff_EmergencyRepairBuff.description>
+  <DMSL_Hediff_DigitalAngel.label>&lt;i&gt;"Electronic Angel"&lt;/i&gt;</DMSL_Hediff_DigitalAngel.label>
+  <DMSL_Hediff_DigitalAngel.description>This mechanoid appears specially modified for enhanced combat performance.</DMSL_Hediff_DigitalAngel.description>
+  <DMSL_PagerCarrierMarker.label>Pager Marker</DMSL_PagerCarrierMarker.label>
+  <DMSL_PagerCarrierMarker.description>Marks a unit carrying an air support pager.</DMSL_PagerCarrierMarker.description>
+  <DMSL_PagerCarrierMarker.stages.0.label>marked</DMSL_PagerCarrierMarker.stages.0.label>
+  <DMSL_Hediff_RapidReload.label>Rapid Reload</DMSL_Hediff_RapidReload.label>
+  <DMSL_Hediff_RapidReload.description>The mechanoid enters rapid reload state, greatly reducing ranged cooldown.</DMSL_Hediff_RapidReload.description>
+  <DMSL_Hediff_StaticDefenseDirective.label>Static Defense Directive</DMSL_Hediff_StaticDefenseDirective.label>
+  <DMSL_Hediff_StaticDefenseDirective.description>This unit is executing a static defense directive.</DMSL_Hediff_StaticDefenseDirective.description>
 </LanguageData>

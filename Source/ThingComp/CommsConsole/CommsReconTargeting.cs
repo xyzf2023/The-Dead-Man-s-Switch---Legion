@@ -75,7 +75,7 @@ namespace DMS_Legion
             reason = null;
             if (tile < 0)
             {
-                reason = "目标无效。".Translate();
+                reason = "DMSL_Comms_TargetInvalid".Translate();
                 return false;
             }
 

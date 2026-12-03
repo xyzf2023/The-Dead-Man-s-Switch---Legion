@@ -78,7 +78,7 @@ namespace DMS_Legion
             MapParent? mapParent = Find.WorldObjects.MapParentAt(target.Tile);
             if (mapParent == null || !mapParent.HasMap)
             {
-                Messages.Message("该地图未加载。".Translate(), MessageTypeDefOf.RejectInput);
+                Messages.Message("DMSL_Comms_MapNotLoaded".Translate(), MessageTypeDefOf.RejectInput);
                 return false;
             }
 
@@ -94,20 +94,20 @@ namespace DMS_Legion
             reason = null;
             if (tile < 0)
             {
-                reason = "目标无效。".Translate();
+                reason = "DMSL_Comms_TargetInvalid".Translate();
                 return false;
             }
 
             MapParent? mapParent = Find.WorldObjects.MapParentAt(tile);
             if (mapParent == null)
             {
-                reason = "该位置没有可进入的地点。".Translate();
+                reason = "DMSL_Comms_NoAccessibleSite".Translate();
                 return false;
             }
 
             if (!mapParent.HasMap)
             {
-                reason = "该地图未加载。".Translate();
+                reason = "DMSL_Comms_MapNotLoaded".Translate();
                 return false;
             }
 

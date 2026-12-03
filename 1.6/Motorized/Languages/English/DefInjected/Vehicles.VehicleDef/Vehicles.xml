@@ -29,4 +29,10 @@
   <DMS_GrayKnights_MainBattleTank.components.20.label>Main Turret</DMS_GrayKnights_MainBattleTank.components.20.label>
   <DMS_GrayKnights_MainBattleTank.components.21.label>front ERA plating</DMS_GrayKnights_MainBattleTank.components.21.label>
   <DMS_GrayKnights_MainBattleTank.components.22.label>turret ERA plating</DMS_GrayKnights_MainBattleTank.components.22.label>
+  <!-- Turrets -->
+  <DMS_GrayKnights_MainBattleTank.comps.2.turrets.0.gizmoLabel>Main Turret</DMS_GrayKnights_MainBattleTank.comps.2.turrets.0.gizmoLabel>
+  <DMS_GrayKnights_MainBattleTank.comps.2.turrets.2.gizmoLabel>Coaxial MG</DMS_GrayKnights_MainBattleTank.comps.2.turrets.2.gizmoLabel>
+  <DMS_GrayKnights_MainBattleTank.comps.2.turrets.3.gizmoLabel>Smoke Launcher</DMS_GrayKnights_MainBattleTank.comps.2.turrets.3.gizmoLabel>
+  <DMS_GrayKnights_MainBattleTank.comps.2.turrets.4.gizmoLabel>Twin Machine Gun</DMS_GrayKnights_MainBattleTank.comps.2.turrets.4.gizmoLabel>
+  <DMS_GrayKnights_MainBattleTank.comps.2.turrets.5.gizmoLabel>Mortar</DMS_GrayKnights_MainBattleTank.comps.2.turrets.5.gizmoLabel>
 </LanguageData>

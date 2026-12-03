@@ -2,4 +2,5 @@
 <LanguageData>
   <!-- Odyssey Defs/JobDefs -->
   <DMSL_Job_FillAXF12Ammo.label>Load Aerial Bombs</DMSL_Job_FillAXF12Ammo.label>
+  <DMSL_Job_FillAXF12Ammo.reportString>Loading aerial bombs into {0}.</DMSL_Job_FillAXF12Ammo.reportString>
 </LanguageData>

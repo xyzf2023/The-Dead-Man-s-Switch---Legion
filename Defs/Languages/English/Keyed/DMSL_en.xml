@@ -343,4 +343,27 @@
   <DMSL_FleetCommunicator_Desc>Use the communicator to contact the Armed Colonial Fleet.</DMSL_FleetCommunicator_Desc>
   <DMSL_FleetCommunicator_WearerUnavailable>The wearer cannot use the communicator right now.</DMSL_FleetCommunicator_WearerUnavailable>
   <DMSL_FleetCommunicator_FactionUnavailable>The Armed Colonial Fleet cannot be contacted.</DMSL_FleetCommunicator_FactionUnavailable>
+
+  <!-- Abilities, comms, aerial support, and AXF-12 -->
+  <DMSL_ClusterConstruction>Cluster Construction</DMSL_ClusterConstruction>
+  <DMSL_ClusterConstructionDesc>Open the Industrial Hub Cluster construction management interface.</DMSL_ClusterConstructionDesc>
+  <DMSL_HighVoltageShock_InvalidTarget>Invalid target.</DMSL_HighVoltageShock_InvalidTarget>
+  <DMSL_HighVoltageShock_NotFlesh>High-Voltage Shock can only target flesh creatures.</DMSL_HighVoltageShock_NotFlesh>
+  <DMSL_AirSupport_RequestSent>Request sent. Support will arrive shortly.</DMSL_AirSupport_RequestSent>
+  <DMSL_Comms_TargetInvalid>Invalid target.</DMSL_Comms_TargetInvalid>
+  <DMSL_Comms_MapNotLoaded>The target map is not loaded.</DMSL_Comms_MapNotLoaded>
+  <DMSL_Comms_NoAccessibleSite>There is no accessible site at this location.</DMSL_Comms_NoAccessibleSite>
+  <DMSL_Comms_SupportOptionWithCost>{0} (Cost: {1} goodwill)</DMSL_Comms_SupportOptionWithCost>
+  <DMSL_AXF12_AirspaceViolation>Airspace violation</DMSL_AXF12_AirspaceViolation>
+  <DMSL_AXF12_Disable_MissingLaunch_Recon>Missing launch component; cannot perform recon.</DMSL_AXF12_Disable_MissingLaunch_Recon>
+  <DMSL_AXF12_Disable_MissingTransporter_Recon>Missing transporter component; cannot perform recon.</DMSL_AXF12_Disable_MissingTransporter_Recon>
+  <DMSL_AXF12_Disable_InvalidFaction_Recon>Invalid target faction; cannot perform recon.</DMSL_AXF12_Disable_InvalidFaction_Recon>
+  <DMSL_AXF12_Disable_MissingLaunch_Generic>Missing launch component; cannot execute.</DMSL_AXF12_Disable_MissingLaunch_Generic>
+  <DMSL_AXF12_Disable_MissingTransporter_Generic>Missing transporter component; cannot execute.</DMSL_AXF12_Disable_MissingTransporter_Generic>
+  <DMSL_AXF12_Disable_InvalidFaction_Generic>Invalid target faction; cannot execute.</DMSL_AXF12_Disable_InvalidFaction_Generic>
+  <DMSL_AXF12_Disable_MissingAmmoReserve>Missing bomb reserve component.</DMSL_AXF12_Disable_MissingAmmoReserve>
+  <DMSL_AXF12_Disable_MissingLaunch_Bomb>Missing launch component; cannot perform bombing.</DMSL_AXF12_Disable_MissingLaunch_Bomb>
+  <DMSL_AXF12_Disable_MissingTransporter_Bomb>Missing transporter component; cannot perform bombing.</DMSL_AXF12_Disable_MissingTransporter_Bomb>
+  <DMSL_AXF12_Disable_MissingLaunch_Intercept>Missing launch component; cannot perform interception.</DMSL_AXF12_Disable_MissingLaunch_Intercept>
+  <DMSL_AXF12_Disable_MissingTransporter_Intercept>Missing transporter component; cannot perform interception.</DMSL_AXF12_Disable_MissingTransporter_Intercept>
 </LanguageData>

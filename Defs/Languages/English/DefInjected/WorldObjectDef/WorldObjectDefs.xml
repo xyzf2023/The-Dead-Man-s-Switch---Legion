@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <!-- Defs/WorldObjectDef -->
+  <DMSL_IndustrialHubCluster.label>Industrial Hub Cluster</DMSL_IndustrialHubCluster.label>
+  <DMSL_IndustrialHubCluster.description>A cluster centered around an industrial hub.</DMSL_IndustrialHubCluster.description>
+</LanguageData>

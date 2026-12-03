@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <!-- Defs/WorkGiverDefs -->
+  <DMSL_WorkGiver_DrillingBargeDeepDrill.label>drill deep veins</DMSL_WorkGiver_DrillingBargeDeepDrill.label>
+  <DMSL_WorkGiver_DrillingBargeDeepDrill.verb>drill deep veins</DMSL_WorkGiver_DrillingBargeDeepDrill.verb>
+  <DMSL_WorkGiver_DrillingBargeDeepDrill.gerund>drilling deep veins</DMSL_WorkGiver_DrillingBargeDeepDrill.gerund>
+  <DMSL_WorkGiver_MechRepairMech.label>repair mechanoid</DMSL_WorkGiver_MechRepairMech.label>
+  <DMSL_WorkGiver_MechRepairMech.verb>repair</DMSL_WorkGiver_MechRepairMech.verb>
+  <DMSL_WorkGiver_MechRepairMech.gerund>repairing</DMSL_WorkGiver_MechRepairMech.gerund>
+</LanguageData>
